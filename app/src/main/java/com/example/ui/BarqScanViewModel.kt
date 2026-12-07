@@ -157,7 +157,13 @@ class BarqScanViewModel(
             val initialSettings = settingsStore.settingsFlow.first()
             if (initialSettings.autoCheckUpdates) {
                 updateRepository.fetchLatestManifest().onSuccess { manifest ->
-                    if (manifest.versionCode > BuildConfig.VERSION_CODE) {
+                    if (
+                        UpdateRepository.isUpdateAvailable(
+                            manifest = manifest,
+                            installedVersionCode = BuildConfig.VERSION_CODE,
+                            installedVersionName = BuildConfig.VERSION_NAME
+                        )
+                    ) {
                         _updateState.value = UpdateUiState.Available(BuildConfig.VERSION_NAME, manifest)
                     }
                 }
@@ -483,7 +489,13 @@ class BarqScanViewModel(
             val currentVer = BuildConfig.VERSION_NAME
             val currentCode = BuildConfig.VERSION_CODE
             result.onSuccess { manifest ->
-                if (manifest.versionCode > currentCode) {
+                if (
+                    UpdateRepository.isUpdateAvailable(
+                        manifest = manifest,
+                        installedVersionCode = currentCode,
+                        installedVersionName = currentVer
+                    )
+                ) {
                     _updateState.value = UpdateUiState.Available(currentVer, manifest)
                 } else {
                     _updateState.value = UpdateUiState.UpToDate(currentVer, manifest)

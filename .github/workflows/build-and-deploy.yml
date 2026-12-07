@@ -30,7 +30,90 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Debug/Release APK
+      - name: Determine Next App Version
+        id: release_meta
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.request
+          from datetime import datetime, timezone
+
+          with open("app/build.gradle.kts", "r", encoding="utf-8") as f:
+              gradle_text = f.read()
+
+          m_code = re.search(r'(?:defaultVersionCode|versionCode)\s*=\s*(\d+)', gradle_text)
+          m_name = re.search(r'(?:defaultVersionName|versionName)\s*=\s*"([^"]+)"', gradle_text)
+          base_code = int(m_code.group(1)) if m_code else 1
+          base_name = m_name.group(1).strip() if m_name else "1.0.0"
+
+          def parse_ver(v):
+              nums = [int(x) for x in re.findall(r'\d+', v or "")]
+              while len(nums) < 3:
+                  nums.append(0)
+              return tuple(nums[:3])
+
+          def bump_patch(v):
+              parts = list(parse_ver(v))
+              parts[2] += 1
+              return f"{parts[0]}.{parts[1]}.{parts[2]}"
+
+          live_code = 0
+          live_name = "0.0.0"
+
+          repo = os.environ.get("GITHUB_REPOSITORY", "k9rde/QR")
+          owner, repo_name = repo.split("/", 1)
+          pages_url = f"https://{owner}.github.io/{repo_name}/version.json?t={int(datetime.now(timezone.utc).timestamp())}"
+          try:
+              req = urllib.request.Request(pages_url, headers={"Cache-Control": "no-cache"})
+              with urllib.request.urlopen(req, timeout=8) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+                  live_code = max(live_code, int(data.get("versionCode", 0)))
+                  v_str = str(data.get("version", "")).strip()
+                  if parse_ver(v_str) > parse_ver(live_name):
+                      live_name = v_str
+          except Exception:
+              pass
+
+          api_url = f"https://api.github.com/repos/{repo}/releases/latest"
+          try:
+              headers = {"Accept": "application/vnd.github+json"}
+              token = os.environ.get("GITHUB_TOKEN", "")
+              if token:
+                  headers["Authorization"] = f"Bearer {token}"
+              req = urllib.request.Request(api_url, headers=headers)
+              with urllib.request.urlopen(req, timeout=8) as resp:
+                  rel = json.loads(resp.read().decode("utf-8"))
+                  tag = str(rel.get("tag_name", "")).lstrip("vV").strip()
+                  if parse_ver(tag) > parse_ver(live_name):
+                      live_name = tag
+          except Exception:
+              pass
+
+          if base_code > live_code and parse_ver(base_name) > parse_ver(live_name):
+              final_code = base_code
+              final_name = base_name
+          else:
+              final_code = max(base_code, live_code + 1)
+              highest_name = base_name if parse_ver(base_name) > parse_ver(live_name) else live_name
+              final_name = bump_patch(highest_name)
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
+              env_f.write(f"APP_VERSION_CODE={final_code}\n")
+              env_f.write(f"APP_VERSION_NAME={final_name}\n")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out_f:
+              out_f.write(f"version={final_name}\n")
+              out_f.write(f"version_code={final_code}\n")
+              out_f.write(f"tag=v{final_name}\n")
+
+          print(f"Resolved release version: v{final_name} (versionCode={final_code}) [live was v{live_name} code={live_code}]")
+          PY
+
+      - name: Build Debug/Release APK & AAB
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
@@ -61,26 +144,25 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
             export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
-            gradle assembleRelease --no-daemon --no-build-cache
+            gradle bundleRelease assembleRelease --no-daemon --no-build-cache
             cp app/build/outputs/apk/release/app-release.apk QR.apk
+            cp app/build/outputs/bundle/release/app-release.aab BarqScan-release.aab
           else
             gradle assembleDebug --no-daemon --no-build-cache
             cp app/build/outputs/apk/debug/app-debug.apk QR.apk
+            cp app/build/outputs/apk/debug/app-debug.apk BarqScan-release.aab
           fi
           keytool -printcert -jarfile QR.apk | grep -E "SHA1|SHA256" || true
 
       - name: Extract Release Metadata & Update version.json
-        id: release_meta
+        id: release_pkg
         run: |
-          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
-          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          VERSION_NAME="${APP_VERSION_NAME}"
+          VERSION_CODE="${APP_VERSION_CODE}"
           SIZE_BYTES=$(stat -c%s QR.apk)
           SIZE_MB=$(awk "BEGIN {printf \"%.1f\", $SIZE_BYTES / (1024 * 1024)}")
           RELEASE_DATE=$(date -u +%Y-%m-%d)
-          echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "size_mb=$SIZE_MB" >> "$GITHUB_OUTPUT"
-          echo "tag=v$VERSION_NAME" >> "$GITHUB_OUTPUT"
           python3 - <<PY
           import json
           with open("docs/version.json", "r", encoding="utf-8") as f:
@@ -124,10 +206,13 @@ jobs:
           body: |
             ## قارئ الباركود — BarqScan ${{ steps.release_meta.outputs.tag }}
 
-            - **حجم الحزمة:** ${{ steps.release_meta.outputs.size_mb }} MB
+            - **حجم حزمة APK:** ${{ steps.release_pkg.outputs.size_mb }} MB
             - **صفحة التحميل الرسمية:** https://k9rde.github.io/QR/?v=${{ steps.release_meta.outputs.version }}
             - **رابط التحميل المباشر (APK):** https://k9rde.github.io/QR/QR.apk
-          files: QR.apk
+            - **حزمة النشر على Google Play (.aab):** متوفرة أدناه في الـ Assets
+          files: |
+            QR.apk
+            BarqScan-release.aab
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

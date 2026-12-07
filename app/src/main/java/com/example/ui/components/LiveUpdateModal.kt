@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.ReleaseManifest
 import com.example.data.model.UpdateUiState
@@ -189,7 +190,7 @@ fun LiveUpdateModal(
                                 is UpdateUiState.ReadyToInstall -> state.currentVersion
                                 is UpdateUiState.UpToDate -> state.currentVersion
                                 is UpdateUiState.Error -> state.currentVersion
-                                else -> "1.0.0"
+                                else -> BuildConfig.VERSION_NAME
                             }
                             Text(
                                 text = statusText,
@@ -320,7 +321,7 @@ fun LiveUpdateModal(
                             is UpdateUiState.Available -> state.currentVersion
                             is UpdateUiState.Downloading -> state.currentVersion
                             is UpdateUiState.ReadyToInstall -> state.currentVersion
-                            else -> "1.0.0"
+                            else -> BuildConfig.VERSION_NAME
                         }
 
                         // Metadata Chips Row

@@ -16,8 +16,10 @@ android {
     applicationId = "com.aistudio.barqscan.vxqmkp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0.0"
+    val defaultVersionCode = 2
+    val defaultVersionName = "1.0.1"
+    versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: defaultVersionCode
+    versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: defaultVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

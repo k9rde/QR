@@ -22,7 +22,7 @@
 **قارئ الباركود (BarqScan)** هو تطبيق أندرويد عربي بالكامل (**RTL**) يجمع بين السرعة الفائقة في قراءة جميع صيغ **QR** والباركود **1D / 2D** وبين صانع رموز احترافي، مع مزامنة سحابية آمنة عبر حساب **Google** ووضع **الضيف المحلي**، كل ذلك داخل واجهة **Liquid Glass** عصرية تمنحك تحكماً حياً بدرجة الشفافية وأداءً فائق السلاسة بتردد **120Hz**.
 
 ### روابط التحميل المباشرة
-- **صفحة التحميل الرسمية (GitHub Pages):** [https://k9rde.github.io/QR/?v=1.0.0](https://k9rde.github.io/QR/?v=1.0.0)
+- **صفحة التحميل الرسمية (GitHub Pages):** [https://k9rde.github.io/QR/?v=1.0.1](https://k9rde.github.io/QR/?v=1.0.1)
 - **تحميل ملف التطبيق مباشرة (`QR.apk`):** [https://k9rde.github.io/QR/QR.apk](https://k9rde.github.io/QR/QR.apk)
 - **أحدث إصدار في GitHub Releases:** [https://github.com/k9rde/QR/releases/latest](https://github.com/k9rde/QR/releases/latest)
 
