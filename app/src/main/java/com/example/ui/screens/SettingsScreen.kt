@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -82,6 +83,7 @@ fun SettingsScreen(
     onCheckUpdates: () -> Unit,
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
+    onImportJson: () -> Unit,
     onClearHistory: () -> Unit,
     onResetSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -168,7 +170,7 @@ fun SettingsScreen(
                                 )
                             } else if (!isCloudSynced) {
                                 Text(
-                                    text = "أضف google-services.json في مستودع GitHub لتفعيل المزامنة السحابية",
+                                    text = "لتفعيل المزامنة السحابية عبر Google: أضف GOOGLE_SERVICES_JSON لأسرار GitHub أو حمّل APK من AI Studio",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextMuted
                                 )
@@ -467,6 +469,17 @@ fun SettingsScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("تصدير JSON")
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = onImportJson,
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("import_json_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SkyCyan)
+                    ) {
+                        Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("استيراد نسخة احتياطية (JSON)")
                     }
 
                     Row(

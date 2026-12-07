@@ -94,6 +94,7 @@ fun HistoryScreen(
     favoritesOnly: Boolean,
     generatedOnly: Boolean,
     sortOrder: HistorySortOrder,
+    isCloudSynced: Boolean = true,
     onSearchChange: (String) -> Unit,
     onSelectFilter: (BarcodeContentType?) -> Unit,
     onToggleFavoritesOnly: (Boolean) -> Unit,
@@ -105,6 +106,7 @@ fun HistoryScreen(
     onClearAll: () -> Unit,
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
+    onImportJson: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
@@ -142,7 +144,11 @@ fun HistoryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (selectionMode) "المحدد (${selectedIds.size})" else "السجل السحابي الكامل",
+                    text = when {
+                        selectionMode -> "المحدد (${selectedIds.size})"
+                        isCloudSynced -> "السجل السحابي الكامل"
+                        else -> "السجل والرموز المحفوظة"
+                    },
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -219,6 +225,13 @@ fun HistoryScreen(
                                     onClick = {
                                         showExportMenu = false
                                         onExportJson()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("استيراد نسخة JSON", color = SkyCyan) },
+                                    onClick = {
+                                        showExportMenu = false
+                                        onImportJson()
                                     }
                                 )
                                 if (allScans.isNotEmpty()) {
@@ -353,17 +366,24 @@ fun HistoryScreen(
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                text = if (allScans.isEmpty()) "السجل السحابي فارغ حالياً" else "لا توجد نتائج مطابقة",
+                                text = when {
+                                    allScans.isEmpty() && isCloudSynced -> "السجل السحابي فارغ حالياً"
+                                    allScans.isEmpty() -> "السجل فارغ حالياً"
+                                    else -> "لا توجد نتائج مطابقة"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = if (allScans.isEmpty()) {
-                                    "أي باركود أو رمز QR تقوم بمسحه أو إنشائه يُحفظ تلقائياً في حسابك على Google ويبقى حتى بعد حذف التطبيق."
-                                } else {
-                                    "جرّب تغيير كلمة البحث أو إزالة الفلاتر لعرض جميع المسوحات والرموز."
+                                text = when {
+                                    allScans.isEmpty() && isCloudSynced ->
+                                        "أي باركود أو رمز QR تقوم بمسحه أو إنشائه يُحفظ تلقائياً في حسابك على Google ويبقى حتى بعد حذف التطبيق."
+                                    allScans.isEmpty() ->
+                                        "أي باركود أو رمز QR تقوم بمسحه أو إنشائه يُحفظ هنا، ويمكنك تصدير أو استيراد نسخة JSON في أي وقت."
+                                    else ->
+                                        "جرّب تغيير كلمة البحث أو إزالة الفلاتر لعرض جميع المسوحات والرموز."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextMuted,

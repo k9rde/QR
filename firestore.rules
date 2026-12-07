@@ -38,7 +38,7 @@ service cloud.firestore {
         && data.displayValue is string && data.displayValue.size() <= 10000
         && data.formatCode is int
         && data.formatLabel is string && data.formatLabel.size() >= 1 && data.formatLabel.size() <= 64
-        && data.contentType is string && data.contentType in ['URL', 'WIFI', 'CONTACT', 'PHONE', 'EMAIL', 'SMS', 'GEO', 'CALENDAR', 'PRODUCT', 'TEXT']
+        && data.contentType is string && data.contentType in ['URL', 'WIFI', 'CONTACT', 'PHONE', 'EMAIL', 'SMS', 'GEO', 'EVENT', 'PRODUCT', 'TEXT']
         && data.source is string && data.source in ['CAMERA', 'GALLERY', 'MANUAL', 'GENERATED']
         && data.favorite is bool
         && data.note is string && data.note.size() <= 1000

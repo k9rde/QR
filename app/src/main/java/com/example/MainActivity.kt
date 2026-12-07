@@ -1,12 +1,13 @@
 package com.example
 
-import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -84,7 +85,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
-            val app = context.applicationContext as Application
+            val app = this@MainActivity.application
             val scope = rememberCoroutineScope()
 
             val firebaseReady = remember { isFirebaseInitialized(context) }
@@ -93,7 +94,6 @@ class MainActivity : ComponentActivity() {
                     if (firebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null
                 )
             }
-            var offlineBypass by rememberSaveable { mutableStateOf(false) }
             var authLoading by remember { mutableStateOf(false) }
             var authError by remember { mutableStateOf<String?>(null) }
 
@@ -122,7 +122,9 @@ class MainActivity : ComponentActivity() {
             }
 
             val user = currentUser
-            val allowMainApp = (firebaseReady && user != null) || (!firebaseReady && offlineBypass)
+            // When Firebase is configured (AI Studio build or GitHub Actions with GOOGLE_SERVICES_JSON secret),
+            // strictly gate access behind Google Sign-In. When Firebase config is absent, enter local Room mode directly.
+            val allowMainApp = !firebaseReady || user != null
 
             if (!allowMainApp) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -142,10 +144,7 @@ class MainActivity : ComponentActivity() {
                                             authError = err.message
                                         }
                                     }
-                                },
-                                onContinueOffline = if (!firebaseReady) {
-                                    { offlineBypass = true }
-                                } else null
+                                }
                             )
                         }
                     }
@@ -169,8 +168,6 @@ class MainActivity : ComponentActivity() {
                                 scope.launch {
                                     GoogleAuthManager.signOut(context)
                                 }
-                            } else {
-                                offlineBypass = false
                             }
                         }
                     )
@@ -206,6 +203,16 @@ fun BarqScanRoot(
 
     var currentRoute by rememberSaveable { mutableStateOf(ROUTE_SCANNER) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val jsonImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importHistoryFromUri(uri)
+        }
+    }
+    val launchJsonImport = {
+        jsonImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+    }
 
     LaunchedEffect(Unit) {
         viewModel.toastEvents.collectLatest { message ->
@@ -285,6 +292,7 @@ fun BarqScanRoot(
                                 favoritesOnly = favoritesOnly,
                                 generatedOnly = generatedOnly,
                                 sortOrder = sortOrder,
+                                isCloudSynced = viewModel.isCloudSynced,
                                 onSearchChange = viewModel::setSearchQuery,
                                 onSelectFilter = viewModel::setSelectedFilter,
                                 onToggleFavoritesOnly = viewModel::setFavoritesOnly,
@@ -295,7 +303,8 @@ fun BarqScanRoot(
                                 onDeleteScans = viewModel::deleteScans,
                                 onClearAll = viewModel::clearAllHistory,
                                 onExportCsv = { viewModel.exportHistory(asJson = false) },
-                                onExportJson = { viewModel.exportHistory(asJson = true) }
+                                onExportJson = { viewModel.exportHistory(asJson = true) },
+                                onImportJson = launchJsonImport
                             )
 
                             ROUTE_GENERATOR -> GeneratorScreen(
@@ -315,6 +324,7 @@ fun BarqScanRoot(
                                 onCheckUpdates = viewModel::checkForUpdates,
                                 onExportCsv = { viewModel.exportHistory(asJson = false) },
                                 onExportJson = { viewModel.exportHistory(asJson = true) },
+                                onImportJson = launchJsonImport,
                                 onClearHistory = viewModel::clearAllHistory,
                                 onResetSettings = viewModel::resetSettings
                             )

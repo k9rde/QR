@@ -92,6 +92,11 @@ describe("BarqScan Firestore Security Rules", () => {
 
     const scanRef = aliceDb.collection("users").doc("alice").collection("scans").doc("scan_001");
     await assertSucceeds(scanRef.set(validScan("alice")));
+    await assertSucceeds(
+      aliceDb.collection("users").doc("alice").collection("scans").doc("scan_event").set(
+        validScan("alice", { contentType: "EVENT", rawValue: "BEGIN:VEVENT\nSUMMARY:Test\nEND:VEVENT" })
+      )
+    );
     await assertSucceeds(scanRef.get());
 
     await assertSucceeds(
@@ -106,7 +111,7 @@ describe("BarqScan Firestore Security Rules", () => {
     const snap = await assertSucceeds(
       aliceDb.collection("users").doc("alice").collection("scans").orderBy("updatedAt", "desc").get()
     );
-    assert.equal(snap.size, 1);
+    assert.equal(snap.size, 2);
 
     await assertSucceeds(scanRef.delete());
   });

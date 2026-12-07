@@ -69,6 +69,19 @@ class ScanRepository(private val scanDao: ScanDao) {
         scanDao.clearAll()
     }
 
+    suspend fun importRecords(items: List<ScanRecordEntity>): Int {
+        var imported = 0
+        for (item in items) {
+            if (item.rawValue.isBlank()) continue
+            val existing = scanDao.findLatestByRawAndFormat(item.rawValue, item.formatCode)
+            if (existing == null) {
+                scanDao.insertScan(item.copy(id = 0))
+                imported++
+            }
+        }
+        return imported
+    }
+
     suspend fun exportCsv(): String {
         val records = scanDao.getAllScansSnapshot()
         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)

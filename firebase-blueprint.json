@@ -57,7 +57,7 @@
         },
         "contentType": {
           "type": "string",
-          "enum": ["URL", "WIFI", "CONTACT", "PHONE", "EMAIL", "SMS", "GEO", "CALENDAR", "PRODUCT", "TEXT"],
+          "enum": ["URL", "WIFI", "CONTACT", "PHONE", "EMAIL", "SMS", "GEO", "EVENT", "PRODUCT", "TEXT"],
           "description": "Parsed semantic content type."
         },
         "source": {
