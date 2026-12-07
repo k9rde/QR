@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Notes
@@ -104,15 +103,11 @@ fun HistoryScreen(
     onToggleFavorite: (ScanItem) -> Unit,
     onDeleteScans: (List<String>) -> Unit,
     onClearAll: () -> Unit,
-    onExportCsv: () -> Unit,
-    onExportJson: () -> Unit,
-    onImportJson: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     val selectionMode by remember { derivedStateOf { selectedIds.isNotEmpty() } }
     var showSortMenu by remember { mutableStateOf(false) }
-    var showExportMenu by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 
     val generatedCount by remember(allScans) {
@@ -201,48 +196,12 @@ fun HistoryScreen(
                             }
                         }
 
-                        Box {
+                        if (allScans.isNotEmpty()) {
                             IconButton(
-                                onClick = { showExportMenu = true },
-                                modifier = Modifier.size(48.dp).testTag("history_export_button")
+                                onClick = { showClearDialog = true },
+                                modifier = Modifier.size(48.dp).testTag("history_clear_all_button")
                             ) {
-                                Icon(Icons.Rounded.Download, contentDescription = "تصدير", tint = ElectricTeal)
-                            }
-                            DropdownMenu(
-                                expanded = showExportMenu,
-                                onDismissRequest = { showExportMenu = false },
-                                containerColor = Color(0xFF0E1D33)
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("تصدير كملف CSV", color = Color.White) },
-                                    onClick = {
-                                        showExportMenu = false
-                                        onExportCsv()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("تصدير كملف JSON", color = Color.White) },
-                                    onClick = {
-                                        showExportMenu = false
-                                        onExportJson()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("استيراد نسخة JSON", color = SkyCyan) },
-                                    onClick = {
-                                        showExportMenu = false
-                                        onImportJson()
-                                    }
-                                )
-                                if (allScans.isNotEmpty()) {
-                                    DropdownMenuItem(
-                                        text = { Text("مسح السجل بالكامل", color = CoralRed) },
-                                        onClick = {
-                                            showExportMenu = false
-                                            showClearDialog = true
-                                        }
-                                    )
-                                }
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "مسح السجل بالكامل", tint = CoralRed)
                             }
                         }
                     }
@@ -381,7 +340,7 @@ fun HistoryScreen(
                                     allScans.isEmpty() && isCloudSynced ->
                                         "أي باركود أو رمز QR تقوم بمسحه أو إنشائه يُحفظ تلقائياً في حسابك على Google ويبقى حتى بعد حذف التطبيق."
                                     allScans.isEmpty() ->
-                                        "أي باركود أو رمز QR تقوم بمسحه أو إنشائه يُحفظ هنا، ويمكنك تصدير أو استيراد نسخة JSON في أي وقت."
+                                        "أي باركود أو رمز QR تقوم بمسحه أو إنشائه يُحفظ هنا تلقائياً على جهازك."
                                     else ->
                                         "جرّب تغيير كلمة البحث أو إزالة الفلاتر لعرض جميع المسوحات والرموز."
                                 },

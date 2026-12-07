@@ -26,12 +26,10 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -84,9 +82,6 @@ fun SettingsScreen(
     onGlassOpacityChange: (Float) -> Unit,
     onBooleanSettingChange: (String, Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
-    onExportCsv: () -> Unit,
-    onExportJson: () -> Unit,
-    onImportJson: () -> Unit,
     onClearHistory: () -> Unit,
     onResetSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -442,63 +437,8 @@ fun SettingsScreen(
                         checked = settings.useFrontCamera,
                         onCheckedChange = { onBooleanSettingChange("use_front_camera", it) }
                     )
-                }
-            }
 
-            // 4. Data & Backup
-            LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(18.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "إدارة البيانات والنسخ الاحتياطي",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "العناصر المحفوظة حالياً: $totalScansCount",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextMuted
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onExportCsv,
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = SkyCyan)
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("تصدير CSV")
-                        }
-                        OutlinedButton(
-                            onClick = onExportJson,
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricTeal)
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("تصدير JSON")
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = onImportJson,
-                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("import_json_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SkyCyan)
-                    ) {
-                        Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("استيراد نسخة احتياطية (JSON)")
-                    }
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -528,7 +468,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. Developer Contact Card at the Very Bottom
+            // 4. Developer Contact Card at the Very Bottom
             DeveloperContactCard()
         }
     }

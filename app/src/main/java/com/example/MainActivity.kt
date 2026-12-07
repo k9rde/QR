@@ -4,10 +4,8 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -222,16 +220,6 @@ fun BarqScanRoot(
 
     var currentRoute by rememberSaveable { mutableStateOf(ROUTE_SCANNER) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val jsonImportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.importHistoryFromUri(uri)
-        }
-    }
-    val launchJsonImport = {
-        jsonImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-    }
 
     LaunchedEffect(Unit) {
         viewModel.toastEvents.collectLatest { message ->
@@ -320,10 +308,7 @@ fun BarqScanRoot(
                                 onOpenRecord = viewModel::openRecordDetails,
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onDeleteScans = viewModel::deleteScans,
-                                onClearAll = viewModel::clearAllHistory,
-                                onExportCsv = { viewModel.exportHistory(asJson = false) },
-                                onExportJson = { viewModel.exportHistory(asJson = true) },
-                                onImportJson = launchJsonImport
+                                onClearAll = viewModel::clearAllHistory
                             )
 
                             ROUTE_GENERATOR -> GeneratorScreen(
@@ -343,9 +328,6 @@ fun BarqScanRoot(
                                 onGlassOpacityChange = viewModel::updateGlassOpacity,
                                 onBooleanSettingChange = viewModel::updateSettingBoolean,
                                 onCheckUpdates = viewModel::checkForUpdates,
-                                onExportCsv = { viewModel.exportHistory(asJson = false) },
-                                onExportJson = { viewModel.exportHistory(asJson = true) },
-                                onImportJson = launchJsonImport,
                                 onClearHistory = viewModel::clearAllHistory,
                                 onResetSettings = viewModel::resetSettings
                             )
