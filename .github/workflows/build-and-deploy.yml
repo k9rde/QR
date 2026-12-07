@@ -69,6 +69,33 @@ jobs:
           fi
           keytool -printcert -jarfile QR.apk | grep -E "SHA1|SHA256" || true
 
+      - name: Extract Release Metadata & Update version.json
+        id: release_meta
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          SIZE_BYTES=$(stat -c%s QR.apk)
+          SIZE_MB=$(awk "BEGIN {printf \"%.1f\", $SIZE_BYTES / (1024 * 1024)}")
+          RELEASE_DATE=$(date -u +%Y-%m-%d)
+          echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "size_mb=$SIZE_MB" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          python3 - <<PY
+          import json
+          with open("docs/version.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          data["version"] = "$VERSION_NAME"
+          data["versionCode"] = int("$VERSION_CODE")
+          data["releaseDate"] = "$RELEASE_DATE"
+          data["sizeMb"] = float("$SIZE_MB")
+          data["apkUrl"] = "https://k9rde.github.io/QR/QR.apk"
+          data["pageUrl"] = f"https://k9rde.github.io/QR/?v=$VERSION_NAME"
+          with open("docs/version.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:
@@ -87,11 +114,19 @@ jobs:
         with:
           path: _site
 
-      - name: Publish GitHub Release
+      - name: Publish Latest GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: "BarqScan v1.0.0"
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: "BarqScan ${{ steps.release_meta.outputs.tag }}"
+          make_latest: true
+          generate_release_notes: true
+          body: |
+            ## قارئ الباركود — BarqScan ${{ steps.release_meta.outputs.tag }}
+
+            - **حجم الحزمة:** ${{ steps.release_meta.outputs.size_mb }} MB
+            - **صفحة التحميل الرسمية:** https://k9rde.github.io/QR/?v=${{ steps.release_meta.outputs.version }}
+            - **رابط التحميل المباشر (APK):** https://k9rde.github.io/QR/QR.apk
           files: QR.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -223,12 +223,21 @@
 
   <script>
     (function () {
+      const metaEl = document.getElementById('version-meta');
       const params = new URLSearchParams(window.location.search);
-      const v = params.get('v');
-      if (v) {
-        document.getElementById('version-meta').textContent =
-          'الإصدار ' + v + ' • قارئ الباركود (BarqScan) • Android 7.0+';
+      const queryVersion = params.get('v');
+      if (queryVersion) {
+        metaEl.textContent = 'الإصدار ' + queryVersion + ' • قارئ الباركود (BarqScan) • Android 7.0+';
       }
+      fetch('version.json', { cache: 'no-store' })
+        .then((res) => res.ok ? res.json() : null)
+        .then((data) => {
+          if (data && data.version) {
+            const sizeText = data.sizeMb ? ' • ' + data.sizeMb + ' MB' : '';
+            metaEl.textContent = 'الإصدار ' + data.version + sizeText + ' • قارئ الباركود (BarqScan) • Android 7.0+';
+          }
+        })
+        .catch(() => {});
     })();
   </script>
 </body>
