@@ -22,9 +22,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
 
 class FirestoreScanRepository(
@@ -317,67 +314,9 @@ class FirestoreScanRepository(
 
     suspend fun clearAll(ids: List<String>): Result<Unit> = deleteByIds(ids)
 
-    fun exportCsv(records: List<ScanItem>): String {
-        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-        val sb = StringBuilder()
-        sb.appendLine("id,timestamp,format,type,source,favorite,scanCount,displayValue,rawValue,note")
-        for (r in records) {
-            val dateStr = sdf.format(Date(r.timestamp))
-            sb.appendLine(
-                listOf(
-                    escapeCsv(r.id),
-                    escapeCsv(dateStr),
-                    escapeCsv(r.formatLabel),
-                    escapeCsv(r.parsedContentType().arabicLabel),
-                    escapeCsv(r.parsedSource().arabicLabel),
-                    r.isFavorite.toString(),
-                    r.scanCount.toString(),
-                    escapeCsv(r.displayValue),
-                    escapeCsv(r.rawValue),
-                    escapeCsv(r.note)
-                ).joinToString(",")
-            )
-        }
-        return sb.toString()
-    }
-
-    fun exportJson(records: List<ScanItem>): String {
-        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
-        val items = records.joinToString(",\n") { r ->
-            """
-            |  {
-            |    "id": "${escapeJson(r.id)}",
-            |    "date": "${escapeJson(sdf.format(Date(r.timestamp)))}",
-            |    "format": "${escapeJson(r.formatLabel)}",
-            |    "contentType": "${escapeJson(r.contentType)}",
-            |    "source": "${escapeJson(r.source)}",
-            |    "isFavorite": ${r.isFavorite},
-            |    "scanCount": ${r.scanCount},
-            |    "displayValue": "${escapeJson(r.displayValue)}",
-            |    "rawValue": "${escapeJson(r.rawValue)}",
-            |    "note": "${escapeJson(r.note)}"
-            |  }
-            """.trimMargin()
-        }
-        return "[\n$items\n]"
-    }
-
     private fun deterministicScanId(rawValue: String, formatCode: Int): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest("$formatCode::$rawValue".toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }.take(32)
     }
-
-    private fun escapeCsv(value: String): String {
-        val escaped = value.replace("\"", "\"\"")
-        return "\"$escaped\""
-    }
-
-    private fun escapeJson(value: String): String =
-        value
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-            .replace("\t", "\\t")
 }

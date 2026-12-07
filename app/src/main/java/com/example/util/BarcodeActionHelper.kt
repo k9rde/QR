@@ -96,26 +96,4 @@ object BarcodeActionHelper {
         }
         runCatching { context.startActivity(intent) }
     }
-
-    fun shareTextFile(context: Context, filename: String, mimeType: String, content: String) {
-        runCatching {
-            val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
-            val file = java.io.File(dir, filename)
-            file.writeText(content, Charsets.UTF_8)
-            val uri = androidx.core.content.FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file
-            )
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = mimeType
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val chooser = Intent.createChooser(intent, "تصدير السجل").apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(chooser)
-        }
-    }
 }

@@ -39,9 +39,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 enum class HistorySortOrder(val label: String) {
     NEWEST("الأحدث"),
@@ -461,114 +458,6 @@ class BarqScanViewModel(
 
     fun setSortOrder(order: HistorySortOrder) {
         _sortOrder.value = order
-    }
-
-    fun exportHistory(asJson: Boolean) {
-        viewModelScope.launch {
-            val records = allScans.value
-            if (records.isEmpty()) {
-                emitMessage("السجل فارغ، لا توجد بيانات للتصدير")
-                return@launch
-            }
-            val content = if (cloudRepository != null) {
-                if (asJson) cloudRepository.exportJson(records) else cloudRepository.exportCsv(records)
-            } else {
-                if (asJson) localRepository.exportJson() else localRepository.exportCsv()
-            }
-            val filename = if (asJson) "barqscan_history.json" else "barqscan_history.csv"
-            val mime = if (asJson) "application/json" else "text/csv"
-            BarcodeActionHelper.shareTextFile(getApplication(), filename, mime, content)
-        }
-    }
-
-    fun importHistoryFromUri(uri: Uri) {
-        val ctx = getApplication<Application>()
-        viewModelScope.launch {
-            runCatching {
-                val rawText = ctx.contentResolver.openInputStream(uri)?.use { stream ->
-                    stream.bufferedReader(Charsets.UTF_8).readText()
-                } ?: throw IllegalStateException("تعذر قراءة الملف")
-
-                val jsonArray = org.json.JSONArray(rawText)
-                val parsedEntities = mutableListOf<ScanRecordEntity>()
-                val now = System.currentTimeMillis()
-                for (i in 0 until jsonArray.length()) {
-                    val obj = jsonArray.optJSONObject(i) ?: continue
-                    val rawValue = obj.optString("rawValue", "").trim()
-                    if (rawValue.isBlank()) continue
-                    val formatLabel = obj.optString("format", "QR Code").ifBlank { "QR Code" }
-                    val formatCode = formatCodeFromLabel(formatLabel)
-                    val parsed = BarcodePayloadParser.parseRaw(
-                        raw = rawValue,
-                        formatCode = formatCode,
-                        formatLabel = formatLabel
-                    )
-                    val sourceName = ScanSource.fromName(obj.optString("source", ScanSource.MANUAL.name)).name
-                    val isFavorite = obj.optBoolean("isFavorite", false)
-                    val note = obj.optString("note", "")
-                    val scanCount = obj.optInt("scanCount", 1).coerceIn(1, 1_000_000)
-
-                    parsedEntities += ScanRecordEntity(
-                        rawValue = parsed.rawValue,
-                        displayValue = parsed.displayValue,
-                        formatCode = parsed.formatCode,
-                        formatLabel = parsed.formatLabel,
-                        contentType = parsed.contentType.name,
-                        source = sourceName,
-                        timestamp = now,
-                        isFavorite = isFavorite,
-                        note = note,
-                        scanCount = scanCount
-                    )
-                }
-
-                if (parsedEntities.isEmpty()) {
-                    emitMessage("لم يتم العثور على عناصر صالحة للاستيراد")
-                    return@launch
-                }
-
-                val cloud = cloudRepository
-                if (cloud != null) {
-                    cloud.migrateLegacyLocalScans(parsedEntities)
-                        .onSuccess { count ->
-                            if (count > 0) {
-                                emitMessage("تم استيراد $count عنصر بنجاح")
-                            } else {
-                                emitMessage("جميع العناصر موجودة مسبقاً في السجل")
-                            }
-                        }
-                        .onFailure {
-                            emitMessage("تعذر حفظ العناصر المستوردة في السحابة")
-                        }
-                } else {
-                    val count = localRepository.importRecords(parsedEntities)
-                    if (count > 0) {
-                        emitMessage("تم استيراد $count عنصر بنجاح")
-                    } else {
-                        emitMessage("جميع العناصر موجودة مسبقاً في السجل")
-                    }
-                }
-            }.onFailure {
-                emitMessage("تعذر قراءة ملف النسخة الاحتياطية JSON")
-            }
-        }
-    }
-
-    private fun formatCodeFromLabel(label: String): Int = when (label.trim()) {
-        "QR Code" -> Barcode.FORMAT_QR_CODE
-        "Aztec" -> Barcode.FORMAT_AZTEC
-        "Codabar" -> Barcode.FORMAT_CODABAR
-        "Code 39" -> Barcode.FORMAT_CODE_39
-        "Code 93" -> Barcode.FORMAT_CODE_93
-        "Code 128" -> Barcode.FORMAT_CODE_128
-        "Data Matrix" -> Barcode.FORMAT_DATA_MATRIX
-        "EAN-8" -> Barcode.FORMAT_EAN_8
-        "EAN-13" -> Barcode.FORMAT_EAN_13
-        "ITF" -> Barcode.FORMAT_ITF
-        "PDF417" -> Barcode.FORMAT_PDF417
-        "UPC-A" -> Barcode.FORMAT_UPC_A
-        "UPC-E" -> Barcode.FORMAT_UPC_E
-        else -> Barcode.FORMAT_QR_CODE
     }
 
     fun updateGlassOpacity(value: Float) {
