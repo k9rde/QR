@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -64,11 +65,18 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.BarqScanTheme
 import com.example.ui.theme.SkyCyan
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+
+private fun isFirebaseInitialized(context: Context): Boolean {
+    return runCatching {
+        FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
+    }.getOrDefault(false)
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,36 +87,49 @@ class MainActivity : ComponentActivity() {
             val app = context.applicationContext as Application
             val scope = rememberCoroutineScope()
 
-            var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+            val firebaseReady = remember { isFirebaseInitialized(context) }
+            var currentUser by remember {
+                mutableStateOf(
+                    if (firebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null
+                )
+            }
+            var offlineBypass by rememberSaveable { mutableStateOf(false) }
             var authLoading by remember { mutableStateOf(false) }
             var authError by remember { mutableStateOf<String?>(null) }
 
-            DisposableEffect(Unit) {
-                val listener = FirebaseAuth.AuthStateListener { auth ->
-                    currentUser = auth.currentUser
-                    if (auth.currentUser != null) {
-                        authLoading = false
-                        authError = null
+            if (firebaseReady) {
+                DisposableEffect(Unit) {
+                    val authInstance = runCatching { Firebase.auth }.getOrNull()
+                    val listener = FirebaseAuth.AuthStateListener { auth ->
+                        currentUser = auth.currentUser
+                        if (auth.currentUser != null) {
+                            authLoading = false
+                            authError = null
+                        }
                     }
+                    authInstance?.addAuthStateListener(listener)
+                    onDispose { authInstance?.removeAuthStateListener(listener) }
                 }
-                Firebase.auth.addAuthStateListener(listener)
-                onDispose { Firebase.auth.removeAuthStateListener(listener) }
-            }
 
-            LaunchedEffect(Unit) {
-                if (Firebase.auth.currentUser == null) {
-                    authLoading = true
-                    GoogleAuthManager.attemptAutoSignIn(context)
-                    authLoading = false
+                LaunchedEffect(Unit) {
+                    val existing = runCatching { Firebase.auth.currentUser }.getOrNull()
+                    if (existing == null) {
+                        authLoading = true
+                        GoogleAuthManager.attemptAutoSignIn(context)
+                        authLoading = false
+                    }
                 }
             }
 
             val user = currentUser
-            if (user == null) {
+            val allowMainApp = (firebaseReady && user != null) || (!firebaseReady && offlineBypass)
+
+            if (!allowMainApp) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     BarqScanTheme(settings = AppSettings()) {
                         LiquidGlassCanvas {
                             AuthScreen(
+                                firebaseReady = firebaseReady,
                                 isLoading = authLoading,
                                 errorMessage = authError,
                                 onSignInClick = {
@@ -121,15 +142,19 @@ class MainActivity : ComponentActivity() {
                                             authError = err.message
                                         }
                                     }
-                                }
+                                },
+                                onContinueOffline = if (!firebaseReady) {
+                                    { offlineBypass = true }
+                                } else null
                             )
                         }
                     }
                 }
             } else {
-                key(user.uid) {
+                val scopeKey = user?.uid ?: "local_offline"
+                key(scopeKey) {
                     val viewModel: BarqScanViewModel = viewModel(
-                        key = user.uid,
+                        key = scopeKey,
                         factory = viewModelFactory {
                             initializer {
                                 BarqScanViewModel(app, user)
@@ -140,8 +165,12 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel,
                         user = user,
                         onSignOut = {
-                            scope.launch {
-                                GoogleAuthManager.signOut(context)
+                            if (firebaseReady) {
+                                scope.launch {
+                                    GoogleAuthManager.signOut(context)
+                                }
+                            } else {
+                                offlineBypass = false
                             }
                         }
                     )
@@ -159,7 +188,7 @@ private const val ROUTE_SETTINGS = "settings"
 @Composable
 fun BarqScanRoot(
     viewModel: BarqScanViewModel,
-    user: FirebaseUser,
+    user: FirebaseUser?,
     onSignOut: () -> Unit
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -277,8 +306,9 @@ fun BarqScanRoot(
                             ROUTE_SETTINGS -> SettingsScreen(
                                 settings = settings,
                                 totalScansCount = allScans.size,
-                                userName = user.displayName ?: "",
-                                userEmail = user.email ?: "",
+                                isCloudSynced = viewModel.isCloudSynced,
+                                userName = user?.displayName ?: "",
+                                userEmail = user?.email ?: "",
                                 onSignOut = onSignOut,
                                 onGlassOpacityChange = viewModel::updateGlassOpacity,
                                 onBooleanSettingChange = viewModel::updateSettingBoolean,

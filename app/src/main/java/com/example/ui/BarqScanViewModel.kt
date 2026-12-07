@@ -13,9 +13,11 @@ import com.example.data.model.BarcodePayloadParser
 import com.example.data.model.ParsedBarcodeResult
 import com.example.data.model.ReleaseManifest
 import com.example.data.model.ScanItem
+import com.example.data.model.ScanRecordEntity
 import com.example.data.model.ScanSource
 import com.example.data.model.UpdateUiState
 import com.example.data.remote.FirestoreScanRepository
+import com.example.data.repository.ScanRepository
 import com.example.data.repository.UpdateRepository
 import com.example.util.BarcodeActionHelper
 import com.example.util.ScanFeedbackHelper
@@ -34,8 +36,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class HistorySortOrder(val label: String) {
     NEWEST("الأحدث"),
@@ -45,20 +51,28 @@ enum class HistorySortOrder(val label: String) {
 
 class BarqScanViewModel(
     application: Application,
-    private val user: FirebaseUser
+    private val user: FirebaseUser?
 ) : AndroidViewModel(application) {
 
-    private val cloudRepository = FirestoreScanRepository(application, user.uid)
     private val legacyDatabase = AppDatabase.getInstance(application)
+    private val localRepository = ScanRepository(legacyDatabase.scanDao())
+    private val cloudRepository: FirestoreScanRepository? = user?.let {
+        runCatching { FirestoreScanRepository(application, it.uid) }.getOrNull()
+    }
     private val settingsStore = SettingsDataStore(application)
     private val updateRepository = UpdateRepository(application)
     private val feedbackHelper = ScanFeedbackHelper(application)
 
+    val isCloudSynced: Boolean
+        get() = cloudRepository != null
+
     val settings: StateFlow<AppSettings> = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
-    val allScans: StateFlow<List<ScanItem>> = cloudRepository.allScans
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allScans: StateFlow<List<ScanItem>> = (
+        cloudRepository?.allScans
+            ?: localRepository.allScans.map { list -> list.map { it.toLocalScanItem() } }
+        ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // History filter & search state
     private val _searchQuery = MutableStateFlow("")
@@ -136,9 +150,11 @@ class BarqScanViewModel(
     private var lastScannedTime: Long = 0L
 
     init {
-        viewModelScope.launch {
-            cloudRepository.ensureUserProfile(user)
-            migrateLegacyLocalRecords()
+        if (user != null && cloudRepository != null) {
+            viewModelScope.launch {
+                cloudRepository.ensureUserProfile(user)
+                migrateLegacyLocalRecords()
+            }
         }
         viewModelScope.launch {
             val initialSettings = settingsStore.settingsFlow.first()
@@ -153,11 +169,12 @@ class BarqScanViewModel(
     }
 
     private suspend fun migrateLegacyLocalRecords() {
+        val cloud = cloudRepository ?: return
         runCatching {
             val dao = legacyDatabase.scanDao()
             val localRows = dao.getAllScansSnapshot()
             if (localRows.isNotEmpty()) {
-                cloudRepository.migrateLegacyLocalScans(localRows).onSuccess { count ->
+                cloud.migrateLegacyLocalScans(localRows).onSuccess { count ->
                     dao.clearAll()
                     if (count > 0) {
                         emitMessage("تمت مزامنة $count عنصر محفوظ لحسابك السحابي")
@@ -233,19 +250,21 @@ class BarqScanViewModel(
         if (rawContent.isBlank()) return
         val parsed = BarcodePayloadParser.parseRaw(rawContent, formatCode, formatLabel)
         viewModelScope.launch {
-            cloudRepository.recordScan(
-                parsed = parsed,
-                source = ScanSource.GENERATED,
-                preventDuplicates = true,
-                currentList = allScans.value
-            ).onSuccess {
-                if (!silent) {
-                    emitMessage("تم حفظ الباركود المُنشأ في حسابك السحابي")
+            val cloud = cloudRepository
+            if (cloud != null) {
+                cloud.recordScan(
+                    parsed = parsed,
+                    source = ScanSource.GENERATED,
+                    preventDuplicates = true,
+                    currentList = allScans.value
+                ).onSuccess {
+                    if (!silent) emitMessage("تم حفظ الباركود المُنشأ في حسابك السحابي")
+                }.onFailure {
+                    if (!silent) emitMessage("تعذر مزامنة الباركود المُنشأ حالياً")
                 }
-            }.onFailure {
-                if (!silent) {
-                    emitMessage("تعذر مزامنة الباركود المُنشأ حالياً")
-                }
+            } else {
+                localRepository.recordScan(parsed, ScanSource.GENERATED, preventDuplicates = true)
+                if (!silent) emitMessage("تم حفظ الباركود المُنشأ في السجل المحلي")
             }
         }
     }
@@ -268,23 +287,32 @@ class BarqScanViewModel(
 
         viewModelScope.launch {
             val savedRecord = if (currentSettings.autoSaveHistory) {
-                cloudRepository.recordScan(
-                    parsed = parsed,
-                    source = source,
-                    preventDuplicates = currentSettings.preventDuplicates,
-                    currentList = allScans.value
-                ).getOrElse {
-                    emitMessage("تمت القراءة محلياً، تعذر الحفظ السحابي")
-                    ScanItem(
-                        id = "",
-                        rawValue = parsed.rawValue,
-                        displayValue = parsed.displayValue,
-                        formatCode = parsed.formatCode,
-                        formatLabel = parsed.formatLabel,
-                        contentType = parsed.contentType.name,
-                        source = source.name,
-                        timestamp = System.currentTimeMillis()
-                    )
+                val cloud = cloudRepository
+                if (cloud != null) {
+                    cloud.recordScan(
+                        parsed = parsed,
+                        source = source,
+                        preventDuplicates = currentSettings.preventDuplicates,
+                        currentList = allScans.value
+                    ).getOrElse {
+                        emitMessage("تمت القراءة محلياً، تعذر الحفظ السحابي")
+                        ScanItem(
+                            id = "",
+                            rawValue = parsed.rawValue,
+                            displayValue = parsed.displayValue,
+                            formatCode = parsed.formatCode,
+                            formatLabel = parsed.formatLabel,
+                            contentType = parsed.contentType.name,
+                            source = source.name,
+                            timestamp = System.currentTimeMillis()
+                        )
+                    }
+                } else {
+                    localRepository.recordScan(
+                        parsed = parsed,
+                        source = source,
+                        preventDuplicates = currentSettings.preventDuplicates
+                    ).toLocalScanItem()
                 }
             } else {
                 ScanItem(
@@ -328,9 +356,16 @@ class BarqScanViewModel(
 
     fun toggleFavorite(record: ScanItem) {
         viewModelScope.launch {
+            val cloud = cloudRepository
             if (record.id.isNotBlank()) {
-                cloudRepository.toggleFavorite(record.id, record.isFavorite)
-                    .onFailure { emitMessage("تعذر تحديث المفضلة") }
+                if (cloud != null) {
+                    cloud.toggleFavorite(record.id, record.isFavorite)
+                        .onFailure { emitMessage("تعذر تحديث المفضلة") }
+                } else {
+                    record.id.toLongOrNull()?.let { localId ->
+                        localRepository.toggleFavorite(localId, record.isFavorite)
+                    }
+                }
             }
             if (_activeRecord.value?.id == record.id) {
                 _activeRecord.value = _activeRecord.value?.copy(isFavorite = !record.isFavorite)
@@ -341,13 +376,23 @@ class BarqScanViewModel(
     fun updateNote(id: String, note: String) {
         viewModelScope.launch {
             if (id.isNotBlank()) {
-                cloudRepository.updateNote(id, note)
-                    .onSuccess {
+                val cloud = cloudRepository
+                if (cloud != null) {
+                    cloud.updateNote(id, note)
+                        .onSuccess {
+                            if (_activeRecord.value?.id == id) {
+                                _activeRecord.value = _activeRecord.value?.copy(note = note.trim())
+                            }
+                        }
+                        .onFailure { emitMessage("تعذر حفظ الملاحظة") }
+                } else {
+                    id.toLongOrNull()?.let { localId ->
+                        localRepository.updateNote(localId, note)
                         if (_activeRecord.value?.id == id) {
                             _activeRecord.value = _activeRecord.value?.copy(note = note.trim())
                         }
                     }
-                    .onFailure { emitMessage("تعذر حفظ الملاحظة") }
+                }
             }
         }
     }
@@ -355,27 +400,46 @@ class BarqScanViewModel(
     fun deleteScan(id: String) {
         if (id.isBlank()) return
         viewModelScope.launch {
-            cloudRepository.deleteById(id)
-                .onSuccess { emitMessage("تم حذف العنصر من السجل") }
-                .onFailure { emitMessage("تعذر حذف العنصر") }
+            val cloud = cloudRepository
+            if (cloud != null) {
+                cloud.deleteById(id)
+                    .onSuccess { emitMessage("تم حذف العنصر من السجل") }
+                    .onFailure { emitMessage("تعذر حذف العنصر") }
+            } else {
+                id.toLongOrNull()?.let { localRepository.deleteById(it) }
+                emitMessage("تم حذف العنصر من السجل")
+            }
         }
     }
 
     fun deleteScans(ids: List<String>) {
         if (ids.isEmpty()) return
         viewModelScope.launch {
-            cloudRepository.deleteByIds(ids)
-                .onSuccess { emitMessage("تم حذف ${ids.size} عناصر من السجل") }
-                .onFailure { emitMessage("تعذر حذف العناصر المحددة") }
+            val cloud = cloudRepository
+            if (cloud != null) {
+                cloud.deleteByIds(ids)
+                    .onSuccess { emitMessage("تم حذف ${ids.size} عناصر من السجل") }
+                    .onFailure { emitMessage("تعذر حذف العناصر المحددة") }
+            } else {
+                val longIds = ids.mapNotNull { it.toLongOrNull() }
+                localRepository.deleteByIds(longIds)
+                emitMessage("تم حذف ${longIds.size} عناصر من السجل")
+            }
         }
     }
 
     fun clearAllHistory() {
         viewModelScope.launch {
-            val ids = allScans.value.mapNotNull { it.id.takeIf { id -> id.isNotBlank() } }
-            cloudRepository.clearAll(ids)
-                .onSuccess { emitMessage("تم مسح السجل السحابي بالكامل") }
-                .onFailure { emitMessage("تعذر مسح السجل بالكامل") }
+            val cloud = cloudRepository
+            if (cloud != null) {
+                val ids = allScans.value.mapNotNull { it.id.takeIf { id -> id.isNotBlank() } }
+                cloud.clearAll(ids)
+                    .onSuccess { emitMessage("تم مسح السجل السحابي بالكامل") }
+                    .onFailure { emitMessage("تعذر مسح السجل بالكامل") }
+            } else {
+                localRepository.clearAll()
+                emitMessage("تم مسح السجل المحلي بالكامل")
+            }
         }
     }
 
@@ -406,10 +470,10 @@ class BarqScanViewModel(
                 emitMessage("السجل فارغ، لا توجد بيانات للتصدير")
                 return@launch
             }
-            val content = if (asJson) {
-                cloudRepository.exportJson(records)
+            val content = if (cloudRepository != null) {
+                if (asJson) cloudRepository.exportJson(records) else cloudRepository.exportCsv(records)
             } else {
-                cloudRepository.exportCsv(records)
+                if (asJson) localRepository.exportJson() else localRepository.exportCsv()
             }
             val filename = if (asJson) "barqscan_history.json" else "barqscan_history.csv"
             val mime = if (asJson) "application/json" else "text/csv"
@@ -513,3 +577,17 @@ class BarqScanViewModel(
         feedbackHelper.release()
     }
 }
+
+private fun ScanRecordEntity.toLocalScanItem(): ScanItem = ScanItem(
+    id = id.toString(),
+    rawValue = rawValue,
+    displayValue = displayValue,
+    formatCode = formatCode,
+    formatLabel = formatLabel,
+    contentType = contentType,
+    source = source,
+    timestamp = timestamp,
+    isFavorite = isFavorite,
+    note = note,
+    scanCount = scanCount
+)

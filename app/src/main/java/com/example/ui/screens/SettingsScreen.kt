@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Brush
 fun SettingsScreen(
     settings: AppSettings,
     totalScansCount: Int,
+    isCloudSynced: Boolean,
     userName: String,
     userEmail: String,
     onSignOut: () -> Unit,
@@ -113,7 +114,7 @@ fun SettingsScreen(
             // 0. Google Account & Cloud Sync
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                accentBorder = ElectricTeal,
+                accentBorder = if (isCloudSynced) ElectricTeal else SkyCyan,
                 contentPadding = PaddingValues(18.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -121,9 +122,13 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val initial = userName.trim().firstOrNull()?.uppercase()
-                            ?: userEmail.trim().firstOrNull()?.uppercase()
-                            ?: "G"
+                        val initial = if (isCloudSynced) {
+                            userName.trim().firstOrNull()?.uppercase()
+                                ?: userEmail.trim().firstOrNull()?.uppercase()
+                                ?: "G"
+                        } else {
+                            "L"
+                        }
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
@@ -133,7 +138,11 @@ fun SettingsScreen(
                                         listOf(SkyCyan.copy(alpha = 0.35f), ElectricTeal.copy(alpha = 0.35f))
                                     )
                                 )
-                                .border(1.dp, ElectricTeal.copy(alpha = 0.6f), CircleShape),
+                                .border(
+                                    1.dp,
+                                    (if (isCloudSynced) ElectricTeal else SkyCyan).copy(alpha = 0.6f),
+                                    CircleShape
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -146,14 +155,20 @@ fun SettingsScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = userName.ifBlank { "حساب Google" },
+                                text = if (isCloudSynced) userName.ifBlank { "حساب Google" } else "الوضع المحلي (بدون سحابة)",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
-                            if (userEmail.isNotBlank()) {
+                            if (isCloudSynced && userEmail.isNotBlank()) {
                                 Text(
                                     text = userEmail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMuted
+                                )
+                            } else if (!isCloudSynced) {
+                                Text(
+                                    text = "أضف google-services.json في مستودع GitHub لتفعيل المزامنة السحابية",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextMuted
                                 )
@@ -165,32 +180,38 @@ fun SettingsScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.CloudDone,
                                     contentDescription = null,
-                                    tint = ElectricTeal,
+                                    tint = if (isCloudSynced) ElectricTeal else SkyCyan,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    text = "المزامنة السحابية مفعّلة • $totalScansCount عنصر محفوظ",
+                                    text = if (isCloudSynced) {
+                                        "المزامنة السحابية مفعّلة • $totalScansCount عنصر محفوظ"
+                                    } else {
+                                        "محفوظ محلياً على الجهاز • $totalScansCount عنصر"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ElectricTeal
+                                    color = if (isCloudSynced) ElectricTeal else SkyCyan
                                 )
                             }
                         }
                     }
 
-                    OutlinedButton(
-                        onClick = { showSignOutConfirm = true },
-                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("sign_out_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CoralRed)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Logout,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("تسجيل الخروج من Google")
+                    if (isCloudSynced) {
+                        OutlinedButton(
+                            onClick = { showSignOutConfirm = true },
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("sign_out_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CoralRed)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("تسجيل الخروج من Google")
+                        }
                     }
                 }
             }

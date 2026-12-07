@@ -27,11 +27,13 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.theme.AmberGlow
 import com.example.ui.theme.CoralRed
 import com.example.ui.theme.ElectricTeal
 import com.example.ui.theme.SkyCyan
@@ -56,9 +59,11 @@ import com.example.ui.theme.TextSecondary
 
 @Composable
 fun AuthScreen(
+    firebaseReady: Boolean,
     isLoading: Boolean,
     errorMessage: String?,
     onSignInClick: () -> Unit,
+    onContinueOffline: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -79,7 +84,6 @@ fun AuthScreen(
         ) {
             Spacer(Modifier.height(12.dp))
 
-            // App Icon in Liquid Glass Frame
             Box(
                 modifier = Modifier
                     .size(96.dp)
@@ -146,6 +150,25 @@ fun AuthScreen(
                 }
             }
 
+            if (!firebaseReady) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(AmberGlow.copy(alpha = 0.14f))
+                        .border(1.dp, AmberGlow.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = "ملف google-services.json غير مضمّن في هذا البناء، لذلك المزامنة السحابية متوقفة حالياً. يمكنك الدخول بالوضع المحلي أو إضافة الملف لمشروع GitHub لتفعيل تسجيل الدخول السحابي.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
             if (!errorMessage.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
@@ -165,69 +188,93 @@ fun AuthScreen(
                 }
             }
 
-            Button(
-                onClick = onSignInClick,
-                enabled = !isLoading,
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.Transparent,
-                    contentColor = Color(0xFF041426),
-                    disabledContainerColor = Color.Transparent,
-                    disabledContentColor = Color.White.copy(alpha = 0.6f)
-                ),
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("google_sign_in_button")
-            ) {
-                Box(
+            if (firebaseReady) {
+                Button(
+                    onClick = onSignInClick,
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color(0xFF041426),
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = Color.White.copy(alpha = 0.6f)
+                    ),
+                    contentPadding = PaddingValues(0.dp),
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            brush = Brush.horizontalGradient(
-                                listOf(SkyCyan, ElectricTeal)
-                            ),
-                            shape = RoundedCornerShape(18.dp)
-                        ),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("google_sign_in_button")
                 ) {
-                    if (isLoading) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = Color(0xFF041426),
-                                strokeWidth = 2.5.dp
-                            )
-                            Text(
-                                text = "جاري تسجيل الدخول...",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF041426)
-                            )
-                        }
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Login,
-                                contentDescription = null,
-                                tint = Color(0xFF041426),
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Text(
-                                text = "تسجيل الدخول بحساب Google",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF041426)
-                            )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                brush = Brush.horizontalGradient(
+                                    listOf(SkyCyan, ElectricTeal)
+                                ),
+                                shape = RoundedCornerShape(18.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isLoading) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color(0xFF041426),
+                                    strokeWidth = 2.5.dp
+                                )
+                                Text(
+                                    text = "جاري تسجيل الدخول...",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF041426)
+                                )
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Login,
+                                    contentDescription = null,
+                                    tint = Color(0xFF041426),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Text(
+                                    text = "تسجيل الدخول بحساب Google",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF041426)
+                                )
+                            }
                         }
                     }
+                }
+            } else if (onContinueOffline != null) {
+                OutlinedButton(
+                    onClick = onContinueOffline,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SkyCyan),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("continue_offline_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Smartphone,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "الدخول بالوضع المحلي على الجهاز",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
