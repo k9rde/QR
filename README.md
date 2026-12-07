@@ -75,20 +75,6 @@
 
 ---
 
-## البناء التلقائي والإصدارات (GitHub Actions)
-
-يعمل المستودع بنظام **CI/CD** متكامل عبر `.github/workflows/build-and-deploy.yml` عند كل `push` إلى `main`:
-1. قراءة رقم الإصدار تلقائياً من `app/build.gradle.kts` (`versionName` و `versionCode`).
-2. بناء ملف `QR.apk` وحساب حجمه وتحديث `version.json` تلقائياً.
-3. نشر صفحة التحميل `docs/index.html` وملف `QR.apk` على **GitHub Pages**.
-4. إنشاء أو تحديث الإصدار في قسم **GitHub Releases** وتعيينه دائماً كأحدث إصدار (**Latest**).
-
-> لتفعيل تسجيل دخول Google والمزامنة السحابية في النسخ المبنية عبر GitHub Actions، أضف الأسرار التالية في `Settings > Secrets and variables > Actions`:
-> - `GOOGLE_SERVICES_JSON`: محتوى ملف `app/google-services.json`.
-> - `DEBUG_KEYSTORE_BASE64`: محتوى ملف `debug.keystore.base64` المطابق لبصمة SHA-1.
-
----
-
 ## للتواصل مع المطور (Contact the Developer)
 
 <div align="center">
