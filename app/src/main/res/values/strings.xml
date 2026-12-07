@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">قارئ الباركود</string>
+    <string name="nav_scan">الماسح</string>
+    <string name="nav_history">السجل</string>
+    <string name="nav_create">إنشاء</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="camera_permission_title">إذن الكاميرا مطلوب</string>
+    <string name="camera_permission_desc">يحتاج التطبيق إلى الوصول إلى الكاميرا لقراءة رموز QR والباركود بسرعة فائقة. يمكنك أيضاً المسح من الصور أو الإدخال اليدوي.</string>
+    <string name="grant_camera_permission">منح إذن الكاميرا</string>
+    <string name="scan_from_gallery">مسح من المعرض</string>
+    <string name="manual_entry">إدخال يدوي</string>
+    <string name="developer_contact_title">للتواصل مع المطور</string>
+    <string name="check_updates">التحقق من التحديثات</string>
+</resources>

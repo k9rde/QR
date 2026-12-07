@@ -1,0 +1,6 @@
+{
+  "name": "قارئ الباركود",
+  "description": "تطبيق قارئ وصانع باركود و QR احترافي بتصميم الزجاج السائل وسجل حفظ كامل بدون نقص",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
