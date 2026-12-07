@@ -9,7 +9,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -25,8 +24,18 @@ import kotlinx.coroutines.withContext
 object GoogleAuthManager {
     private const val TAG = "GoogleAuthManager"
 
+    private fun resolveWebClientId(context: Context): String {
+        val resId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+        if (resId == 0) return ""
+        return runCatching { context.getString(resId) }.getOrDefault("")
+    }
+
     suspend fun attemptAutoSignIn(context: Context): Result<FirebaseUser> {
-        val webClientId = context.getString(R.string.default_web_client_id)
+        val webClientId = resolveWebClientId(context)
         if (webClientId.isBlank()) {
             return Result.failure(IllegalStateException("Missing default_web_client_id"))
         }
@@ -51,9 +60,9 @@ object GoogleAuthManager {
     }
 
     suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
-        val webClientId = activityContext.getString(R.string.default_web_client_id)
+        val webClientId = resolveWebClientId(activityContext)
         if (webClientId.isBlank()) {
-            return Result.failure(IllegalStateException("إعدادات Google Sign-In غير مكتملة."))
+            return Result.failure(IllegalStateException("ملف google-services.json غير مرفق في هذا البناء. يرجى إضافته للمستودع أو استخدام APK من AI Studio."))
         }
         return try {
             val credentialManager = CredentialManager.create(activityContext)

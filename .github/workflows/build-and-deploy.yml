@@ -32,6 +32,12 @@ jobs:
 
       - name: Build Debug/Release APK
         run: |
+          if [ ! -f app/google-services.json ] && [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
+            echo "${{ secrets.GOOGLE_SERVICES_JSON }}" > app/google-services.json
+          fi
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
           if [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
@@ -48,10 +54,10 @@ jobs:
             export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
             export STORE_PASSWORD="${{ secrets.STORE_PASSWORD }}"
             export KEY_PASSWORD="${{ secrets.KEY_PASSWORD }}"
-            gradle assembleRelease --no-daemon
+            gradle assembleRelease --no-daemon --no-build-cache
             cp app/build/outputs/apk/release/app-release.apk QR.apk
           else
-            gradle assembleDebug --no-daemon
+            gradle assembleDebug --no-daemon --no-build-cache
             cp app/build/outputs/apk/debug/app-debug.apk QR.apk
           fi
 
