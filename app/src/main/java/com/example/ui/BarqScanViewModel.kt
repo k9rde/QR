@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -116,6 +117,19 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
     private var downloadJob: Job? = null
     private var lastScannedRaw: String? = null
     private var lastScannedTime: Long = 0L
+
+    init {
+        viewModelScope.launch {
+            val initialSettings = settingsStore.settingsFlow.first()
+            if (initialSettings.autoCheckUpdates) {
+                updateRepository.fetchLatestManifest().onSuccess { manifest ->
+                    if (manifest.versionCode > BuildConfig.VERSION_CODE) {
+                        _updateState.value = UpdateUiState.Available(BuildConfig.VERSION_NAME, manifest)
+                    }
+                }
+            }
+        }
+    }
 
     fun onBarcodeDetectedFromCamera(barcode: Barcode, isBatchMode: Boolean) {
         val raw = barcode.rawValue ?: barcode.displayValue ?: return

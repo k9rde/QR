@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -106,7 +107,7 @@ fun GeneratorScreen(
     var selectedFormat by remember { mutableStateOf(GeneratorFormat.QR_CODE) }
 
     // Fields
-    var textValue by remember { mutableStateOf("https://k9rde.github.io/QR/") }
+    var textValue by remember { mutableStateOf("") }
     var wifiSsid by remember { mutableStateOf("") }
     var wifiPass by remember { mutableStateOf("") }
     var wifiEnc by remember { mutableStateOf("WPA") }
@@ -149,7 +150,11 @@ fun GeneratorScreen(
             }
             GeneratorTemplate.PHONE -> if (phoneNum.isBlank()) "" else "tel:${phoneNum.trim()}"
             GeneratorTemplate.EMAIL -> {
-                if (emailAddr.isBlank()) "" else "mailto:${emailAddr.trim()}?subject=${emailSubj.trim()}&body=${emailBody.trim()}"
+                if (emailAddr.isBlank()) "" else {
+                    val s = android.net.Uri.encode(emailSubj.trim())
+                    val b = android.net.Uri.encode(emailBody.trim())
+                    "mailto:${emailAddr.trim()}?subject=$s&body=$b"
+                }
             }
             GeneratorTemplate.SMS -> if (phoneNum.isBlank()) "" else "smsto:${phoneNum.trim()}:${smsBody.trim()}"
             GeneratorTemplate.CONTACT -> {
@@ -214,7 +219,8 @@ fun GeneratorScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .navigationBarsPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -222,7 +228,7 @@ fun GeneratorScreen(
                 .widthIn(max = 640.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 108.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
@@ -415,7 +421,7 @@ fun GeneratorScreen(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    savePngLauncher.launch("BarqScan_${System.currentTimeMillis()}.png")
+                                    savePngLauncher.launch("QR_${System.currentTimeMillis()}.png")
                                 },
                                 modifier = Modifier.weight(1f).height(48.dp),
                                 shape = RoundedCornerShape(14.dp),

@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.ButtonDefaults
@@ -256,28 +255,11 @@ fun LiveUpdateModal(
                             )
                         }
                         Spacer(Modifier.height(14.dp))
-                        Row(
+                        LiquidGlassPrimaryButton(
+                            text = "حسناً",
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    BarcodeActionHelper.openUrl(context, AppReleaseConfig.DOWNLOAD_PAGE_URL)
-                                },
-                                modifier = Modifier.weight(1f).height(48.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = SkyCyan)
-                            ) {
-                                Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("صفحة الإصدار")
-                            }
-                            LiquidGlassPrimaryButton(
-                                text = "حسناً",
-                                modifier = Modifier.weight(1f),
-                                onClick = onDismiss
-                            )
-                        }
+                            onClick = onDismiss
+                        )
                     }
 
                     is UpdateUiState.Error -> {
@@ -309,16 +291,12 @@ fun LiveUpdateModal(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             OutlinedButton(
-                                onClick = {
-                                    BarcodeActionHelper.openUrl(context, AppReleaseConfig.DOWNLOAD_PAGE_URL)
-                                },
+                                onClick = onDismiss,
                                 modifier = Modifier.weight(1f).height(48.dp),
                                 shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = SkyCyan)
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary)
                             ) {
-                                Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("فتح الموقع")
+                                Text("إغلاق")
                             }
                             LiquidGlassPrimaryButton(
                                 text = "إعادة المحاولة",

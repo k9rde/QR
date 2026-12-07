@@ -311,39 +311,41 @@ fun ScanResultModal(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                if (record.id > 0L) {
+                    Spacer(Modifier.height(14.dp))
 
-                // Custom Note Input
-                OutlinedTextField(
-                    value = noteDraft,
-                    onValueChange = { noteDraft = it },
-                    label = { Text("ملاحظة أو تسمية خاصة (اختياري)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("result_note_input"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = SkyCyan,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedLabelColor = SkyCyan,
-                        unfocusedLabelColor = TextMuted
-                    ),
-                    trailingIcon = {
-                        IconButton(
-                            onClick = {
-                                onSaveNote(record.id, noteDraft)
-                                onShowMessage("تم حفظ الملاحظة")
+                    // Custom Note Input
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        label = { Text("ملاحظة أو تسمية خاصة (اختياري)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("result_note_input"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = SkyCyan,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedLabelColor = SkyCyan,
+                            unfocusedLabelColor = TextMuted
+                        ),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    onSaveNote(record.id, noteDraft)
+                                    onShowMessage("تم حفظ الملاحظة")
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "حفظ الملاحظة",
+                                    tint = ElectricTeal
+                                )
                             }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = "حفظ الملاحظة",
-                                tint = ElectricTeal
-                            )
                         }
-                    }
-                )
+                    )
+                }
 
                 Spacer(Modifier.height(12.dp))
 
@@ -369,7 +371,12 @@ fun ScanResultModal(
                     LiquidGlassPrimaryButton(
                         text = "تم",
                         modifier = Modifier.weight(1f),
-                        onClick = onDismiss
+                        onClick = {
+                            if (record.id > 0L && noteDraft.trim() != record.note.trim()) {
+                                onSaveNote(record.id, noteDraft)
+                            }
+                            onDismiss()
+                        }
                     )
                 }
             }

@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -67,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -152,6 +155,9 @@ fun ScannerScreen(
     var showManualDialog by remember { mutableStateOf(false) }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
 
+    val latestBatchMode by rememberUpdatedState(isBatchMode)
+    val latestOnBarcodeDetected by rememberUpdatedState(onBarcodeDetected)
+
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val barcodeScanner = remember {
         val options = BarcodeScannerOptions.Builder()
@@ -180,8 +186,10 @@ fun ScannerScreen(
             val previewView = remember { PreviewView(context) }
 
             DisposableEffect(lifecycleOwner, useFrontCamera) {
+                var isDisposed = false
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                 val listener = Runnable {
+                    if (isDisposed) return@Runnable
                     runCatching {
                         val cameraProvider = cameraProviderFuture.get()
                         val preview = Preview.Builder().build().also {
@@ -201,7 +209,7 @@ fun ScannerScreen(
                                         barcodeScanner.process(inputImage)
                                             .addOnSuccessListener { barcodes ->
                                                 barcodes.firstOrNull()?.let { first ->
-                                                    onBarcodeDetected(first, isBatchMode)
+                                                    latestOnBarcodeDetected(first, latestBatchMode)
                                                 }
                                             }
                                             .addOnCompleteListener {
@@ -233,10 +241,24 @@ fun ScannerScreen(
                 }
                 cameraProviderFuture.addListener(listener, ContextCompat.getMainExecutor(context))
                 onDispose {
+                    isDisposed = true
                     runCatching {
                         cameraProviderFuture.get().unbindAll()
                     }
                 }
+            }
+
+            val scaleDetector = remember(context) {
+                ScaleGestureDetector(
+                    context,
+                    object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                        override fun onScale(detector: ScaleGestureDetector): Boolean {
+                            val delta = (detector.scaleFactor - 1f) * 0.85f
+                            linearZoom = (linearZoom + delta).coerceIn(0f, 1f)
+                            return true
+                        }
+                    }
+                )
             }
 
             AndroidView(
@@ -244,7 +266,8 @@ fun ScannerScreen(
                     previewView.apply {
                         scaleType = PreviewView.ScaleType.FILL_CENTER
                         setOnTouchListener { v, event ->
-                            if (event.action == MotionEvent.ACTION_UP) {
+                            scaleDetector.onTouchEvent(event)
+                            if (!scaleDetector.isInProgress && event.action == MotionEvent.ACTION_UP && event.pointerCount == 1) {
                                 val factory = meteringPointFactory
                                 val point = factory.createPoint(event.x, event.y)
                                 val action = FocusMeteringAction.Builder(point).build()
@@ -480,49 +503,49 @@ fun ScannerScreen(
 
         // Bottom Controls Above Floating Nav Bar
         if (hasCameraPermission) {
-            Column(
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(start = 16.dp, end = 16.dp, bottom = 102.dp)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 92.dp)
                     .widthIn(max = 520.dp)
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .fillMaxWidth()
             ) {
                 LiquidGlassCard(
-                    shape = RoundedCornerShape(20.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "التقريب",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "التقريب",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Slider(
+                            value = linearZoom,
+                            onValueChange = { linearZoom = it },
+                            valueRange = 0f..1f,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(34.dp)
+                                .testTag("camera_zoom_slider"),
+                            colors = SliderDefaults.colors(
+                                thumbColor = SkyCyan,
+                                activeTrackColor = SkyCyan,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.2f)
                             )
-                            Slider(
-                                value = linearZoom,
-                                onValueChange = { linearZoom = it },
-                                valueRange = 0f..1f,
-                                modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = SkyCyan,
-                                    activeTrackColor = SkyCyan,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.2f)
-                                )
-                            )
-                            LiquidGlassPill(
-                                text = "متواصل",
-                                icon = Icons.Rounded.DynamicFeed,
-                                selected = isBatchMode,
-                                accentColor = ElectricTeal,
-                                onClick = { isBatchMode = !isBatchMode }
-                            )
-                        }
+                        )
+                        LiquidGlassPill(
+                            text = "متواصل",
+                            icon = Icons.Rounded.DynamicFeed,
+                            selected = isBatchMode,
+                            accentColor = ElectricTeal,
+                            onClick = { isBatchMode = !isBatchMode }
+                        )
                     }
                 }
             }
@@ -619,7 +642,7 @@ private fun ScannerViewfinderOverlay(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(top = boxSide + 36.dp, start = 24.dp, end = 24.dp)
+                .padding(top = boxSide + 14.dp, start = 24.dp, end = 24.dp)
         )
     }
 }
