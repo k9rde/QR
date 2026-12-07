@@ -63,7 +63,7 @@ fun AuthScreen(
     isLoading: Boolean,
     errorMessage: String?,
     onSignInClick: () -> Unit,
-    onContinueOffline: (() -> Unit)? = null,
+    onContinueAsGuest: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -254,15 +254,18 @@ fun AuthScreen(
                         }
                     }
                 }
-            } else if (onContinueOffline != null) {
+            }
+
+            if (onContinueAsGuest != null) {
                 OutlinedButton(
-                    onClick = onContinueOffline,
+                    onClick = onContinueAsGuest,
+                    enabled = !isLoading,
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = SkyCyan),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("continue_offline_button")
+                        .height(52.dp)
+                        .testTag("continue_guest_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Smartphone,
@@ -271,9 +274,9 @@ fun AuthScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "الدخول بالوضع المحلي على الجهاز",
+                        text = "الدخول كضيف (بدون حساب)",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }

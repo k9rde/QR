@@ -59,20 +59,27 @@ object GoogleAuthManager {
         }
     }
 
+    private tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
+        is android.app.Activity -> this
+        is android.content.ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
+
     suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
         val webClientId = resolveWebClientId(activityContext)
         if (webClientId.isBlank()) {
             return Result.failure(IllegalStateException("ملف google-services.json غير مرفق في هذا البناء. يرجى إضافته للمستودع أو استخدام APK من AI Studio."))
         }
+        val hostContext = activityContext.findActivity() ?: activityContext
         return try {
-            val credentialManager = CredentialManager.create(activityContext)
+            val credentialManager = CredentialManager.create(hostContext)
             val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId)
                 .build()
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(signInWithGoogleOption)
                 .build()
             val result = credentialManager.getCredential(
-                context = activityContext,
+                context = hostContext,
                 request = request
             )
             handleGoogleCredential(result.credential)
@@ -85,17 +92,17 @@ object GoogleAuthManager {
                 e
             )
             Result.failure(
-                IllegalStateException("تم إلغاء تسجيل الدخول. يرجى اختيار حساب Google للمتابعة.")
+                IllegalStateException("تم إلغاء تسجيل الدخول أو تعذّر التحقق من توقيع التطبيق. يمكنك المحاولة مجدداً أو الدخول كضيف بالأسفل.")
             )
         } catch (e: NoCredentialException) {
             Log.w(TAG, "No Google credential found on device", e)
             Result.failure(
-                IllegalStateException("لا يوجد حساب Google مسجل على الجهاز. أضف حساباً من إعدادات الجهاز.")
+                IllegalStateException("لا يوجد حساب Google مسجل على الجهاز. أضف حساباً من إعدادات الجهاز أو ادخل كضيف.")
             )
         } catch (e: GetCredentialException) {
             Log.e(TAG, "Credential Manager error: ${e.type} - ${e.message}", e)
             Result.failure(
-                IllegalStateException("تعذر إتمام تسجيل الدخول بحساب Google. حاول مرة أخرى.")
+                IllegalStateException("تعذر إتمام تسجيل الدخول بحساب Google. حاول مرة أخرى أو ادخل كضيف.")
             )
         } catch (e: Exception) {
             Log.e(TAG, "Unexpected sign-in error", e)

@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
                     if (firebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null
                 )
             }
+            var guestMode by rememberSaveable { mutableStateOf(false) }
             var authLoading by remember { mutableStateOf(false) }
             var authError by remember { mutableStateOf<String?>(null) }
 
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
                     val listener = FirebaseAuth.AuthStateListener { auth ->
                         currentUser = auth.currentUser
                         if (auth.currentUser != null) {
+                            guestMode = false
                             authLoading = false
                             authError = null
                         }
@@ -113,7 +115,7 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     val existing = runCatching { Firebase.auth.currentUser }.getOrNull()
-                    if (existing == null) {
+                    if (existing == null && !guestMode) {
                         authLoading = true
                         GoogleAuthManager.attemptAutoSignIn(context)
                         authLoading = false
@@ -122,9 +124,9 @@ class MainActivity : ComponentActivity() {
             }
 
             val user = currentUser
-            // When Firebase is configured (AI Studio build or GitHub Actions with GOOGLE_SERVICES_JSON secret),
-            // strictly gate access behind Google Sign-In. When Firebase config is absent, enter local Room mode directly.
-            val allowMainApp = !firebaseReady || user != null
+            // When Firebase is configured, show Google Sign-In (with Guest local-only option below).
+            // When Firebase config is absent, enter local Room mode directly.
+            val allowMainApp = !firebaseReady || user != null || guestMode
 
             if (!allowMainApp) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -144,6 +146,10 @@ class MainActivity : ComponentActivity() {
                                             authError = err.message
                                         }
                                     }
+                                },
+                                onContinueAsGuest = {
+                                    authError = null
+                                    guestMode = true
                                 }
                             )
                         }
@@ -163,6 +169,17 @@ class MainActivity : ComponentActivity() {
                     BarqScanRoot(
                         viewModel = viewModel,
                         user = user,
+                        firebaseReady = firebaseReady,
+                        onSignInWithGoogle = {
+                            scope.launch {
+                                val res = GoogleAuthManager.signInWithGoogle(context)
+                                res.onSuccess {
+                                    guestMode = false
+                                }.onFailure { err ->
+                                    err.message?.let { viewModel.emitMessage(it) }
+                                }
+                            }
+                        },
                         onSignOut = {
                             if (firebaseReady) {
                                 scope.launch {
@@ -186,6 +203,8 @@ private const val ROUTE_SETTINGS = "settings"
 fun BarqScanRoot(
     viewModel: BarqScanViewModel,
     user: FirebaseUser?,
+    firebaseReady: Boolean,
+    onSignInWithGoogle: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -316,8 +335,10 @@ fun BarqScanRoot(
                                 settings = settings,
                                 totalScansCount = allScans.size,
                                 isCloudSynced = viewModel.isCloudSynced,
+                                firebaseReady = firebaseReady,
                                 userName = user?.displayName ?: "",
                                 userEmail = user?.email ?: "",
+                                onSignInWithGoogle = onSignInWithGoogle,
                                 onSignOut = onSignOut,
                                 onGlassOpacityChange = viewModel::updateGlassOpacity,
                                 onBooleanSettingChange = viewModel::updateSettingBoolean,

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -75,8 +76,10 @@ fun SettingsScreen(
     settings: AppSettings,
     totalScansCount: Int,
     isCloudSynced: Boolean,
+    firebaseReady: Boolean = false,
     userName: String,
     userEmail: String,
+    onSignInWithGoogle: () -> Unit = {},
     onSignOut: () -> Unit,
     onGlassOpacityChange: (Float) -> Unit,
     onBooleanSettingChange: (String, Boolean) -> Unit,
@@ -157,7 +160,11 @@ fun SettingsScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isCloudSynced) userName.ifBlank { "حساب Google" } else "الوضع المحلي (بدون سحابة)",
+                                text = when {
+                                    isCloudSynced -> userName.ifBlank { "حساب Google" }
+                                    firebaseReady -> "وضع الضيف (بدون حساب)"
+                                    else -> "الوضع المحلي (بدون سحابة)"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -170,7 +177,11 @@ fun SettingsScreen(
                                 )
                             } else if (!isCloudSynced) {
                                 Text(
-                                    text = "لتفعيل المزامنة السحابية عبر Google: أضف GOOGLE_SERVICES_JSON لأسرار GitHub أو حمّل APK من AI Studio",
+                                    text = if (firebaseReady) {
+                                        "سجّل الدخول بحساب Google لمزامنة رموزك وسجلك سحابياً"
+                                    } else {
+                                        "لتفعيل المزامنة السحابية عبر Google: أضف GOOGLE_SERVICES_JSON لأسرار GitHub أو حمّل APK من AI Studio"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextMuted
                                 )
@@ -214,6 +225,13 @@ fun SettingsScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("تسجيل الخروج من Google")
                         }
+                    } else if (firebaseReady) {
+                        LiquidGlassPrimaryButton(
+                            text = "تسجيل الدخول بحساب Google",
+                            icon = Icons.Rounded.Login,
+                            modifier = Modifier.fillMaxWidth().testTag("settings_google_sign_in_button"),
+                            onClick = onSignInWithGoogle
+                        )
                     }
                 }
             }
