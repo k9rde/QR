@@ -1,0 +1,11 @@
+{
+  "firestore": {
+    "database": "ai-studio-android-233c434d-e62d-4e65-85b3-dc77d7dc708f",
+    "rules": "firestore.rules"
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8085
+    }
+  }
+}

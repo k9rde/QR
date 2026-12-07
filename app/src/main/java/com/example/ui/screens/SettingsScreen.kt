@@ -18,8 +18,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -61,10 +66,16 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
 import kotlin.math.roundToInt
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     totalScansCount: Int,
+    userName: String,
+    userEmail: String,
+    onSignOut: () -> Unit,
     onGlassOpacityChange: (Float) -> Unit,
     onBooleanSettingChange: (String, Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
@@ -75,6 +86,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -97,6 +109,91 @@ fun SettingsScreen(
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
+
+            // 0. Google Account & Cloud Sync
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentBorder = ElectricTeal,
+                contentPadding = PaddingValues(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val initial = userName.trim().firstOrNull()?.uppercase()
+                            ?: userEmail.trim().firstOrNull()?.uppercase()
+                            ?: "G"
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(SkyCyan.copy(alpha = 0.35f), ElectricTeal.copy(alpha = 0.35f))
+                                    )
+                                )
+                                .border(1.dp, ElectricTeal.copy(alpha = 0.6f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = initial,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = userName.ifBlank { "حساب Google" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            if (userEmail.isNotBlank()) {
+                                Text(
+                                    text = userEmail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMuted
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = ElectricTeal,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "المزامنة السحابية مفعّلة • $totalScansCount عنصر محفوظ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ElectricTeal
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showSignOutConfirm = true },
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("sign_out_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CoralRed)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Logout,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("تسجيل الخروج من Google")
+                    }
+                }
+            }
 
             // 1. Updates & Version Control
             LiquidGlassCard(
@@ -404,6 +501,32 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) {
+                    Text("إلغاء", color = TextMuted)
+                }
+            }
+        )
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            containerColor = Color(0xFF0E1D33),
+            titleContentColor = Color.White,
+            textContentColor = TextSecondary,
+            title = { Text("تسجيل الخروج", fontWeight = FontWeight.Bold) },
+            text = { Text("تبقى جميع رموز QR والسجل محفوظة في حسابك السحابي ويمكنك استعادتها بمجرد تسجيل الدخول مرة أخرى. هل تريد تسجيل الخروج؟") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOutConfirm = false
+                        onSignOut()
+                    }
+                ) {
+                    Text("نعم، تسجيل الخروج", color = CoralRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) {
                     Text("إلغاء", color = TextMuted)
                 }
             }

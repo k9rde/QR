@@ -96,7 +96,7 @@ enum class GeneratorTemplate(val label: String, val icon: ImageVector) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GeneratorScreen(
-    onSaveToHistory: (rawContent: String, mlkitFormat: Int, formatLabel: String) -> Unit,
+    onSaveToHistory: (rawContent: String, mlkitFormat: Int, formatLabel: String, silent: Boolean) -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -409,7 +409,7 @@ fun GeneratorScreen(
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    onSaveToHistory(encodedPayload, activeFormat.mlkitFormat, activeFormat.displayName)
+                                    onSaveToHistory(encodedPayload, activeFormat.mlkitFormat, activeFormat.displayName, false)
                                 },
                                 modifier = Modifier.weight(1f).height(48.dp).testTag("generator_save_history_button"),
                                 shape = RoundedCornerShape(14.dp),
@@ -421,6 +421,7 @@ fun GeneratorScreen(
                             }
                             OutlinedButton(
                                 onClick = {
+                                    onSaveToHistory(encodedPayload, activeFormat.mlkitFormat, activeFormat.displayName, true)
                                     savePngLauncher.launch("QR_${System.currentTimeMillis()}.png")
                                 },
                                 modifier = Modifier.weight(1f).height(48.dp),
@@ -438,6 +439,7 @@ fun GeneratorScreen(
                             icon = Icons.Rounded.Share,
                             modifier = Modifier.fillMaxWidth().testTag("generator_share_button"),
                             onClick = {
+                                onSaveToHistory(encodedPayload, activeFormat.mlkitFormat, activeFormat.displayName, true)
                                 scope.launch {
                                     generatedBitmap?.let { bmp ->
                                         BarcodeImageGenerator.shareBitmap(context, bmp, encodedPayload)

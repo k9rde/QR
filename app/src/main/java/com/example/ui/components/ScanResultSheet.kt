@@ -70,7 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.BarcodePayloadParser
 import com.example.data.model.ParsedPayload
-import com.example.data.model.ScanRecordEntity
+import com.example.data.model.ScanItem
 import com.example.ui.theme.AmberGlow
 import com.example.ui.theme.CoralRed
 import com.example.ui.theme.ElectricTeal
@@ -88,11 +88,11 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScanResultModal(
-    record: ScanRecordEntity,
+    record: ScanItem,
     onDismiss: () -> Unit,
-    onToggleFavorite: (ScanRecordEntity) -> Unit,
-    onSaveNote: (Long, String) -> Unit,
-    onDelete: (Long) -> Unit,
+    onToggleFavorite: (ScanItem) -> Unit,
+    onSaveNote: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -311,7 +311,7 @@ fun ScanResultModal(
                     }
                 }
 
-                if (record.id > 0L) {
+                if (record.id.isNotBlank()) {
                     Spacer(Modifier.height(14.dp))
 
                     // Custom Note Input
@@ -353,7 +353,7 @@ fun ScanResultModal(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (record.id > 0L) {
+                    if (record.id.isNotBlank()) {
                         OutlinedButton(
                             onClick = {
                                 onDelete(record.id)
@@ -372,7 +372,7 @@ fun ScanResultModal(
                         text = "تم",
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            if (record.id > 0L && noteDraft.trim() != record.note.trim()) {
+                            if (record.id.isNotBlank() && noteDraft.trim() != record.note.trim()) {
                                 onSaveNote(record.id, noteDraft)
                             }
                             onDismiss()

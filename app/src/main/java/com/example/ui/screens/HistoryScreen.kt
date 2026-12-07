@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckBox
@@ -71,7 +70,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.BarcodeContentType
-import com.example.data.model.ScanRecordEntity
+import com.example.data.model.ScanItem
+import com.example.data.model.ScanSource
 import com.example.ui.HistorySortOrder
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassPill
@@ -82,46 +82,39 @@ import com.example.ui.theme.SkyCyan
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 @Composable
 fun HistoryScreen(
-    allScans: List<ScanRecordEntity>,
-    filteredScans: List<ScanRecordEntity>,
+    allScans: List<ScanItem>,
+    filteredScans: List<ScanItem>,
     searchQuery: String,
     selectedFilter: BarcodeContentType?,
     favoritesOnly: Boolean,
+    generatedOnly: Boolean,
     sortOrder: HistorySortOrder,
     onSearchChange: (String) -> Unit,
     onSelectFilter: (BarcodeContentType?) -> Unit,
     onToggleFavoritesOnly: (Boolean) -> Unit,
+    onToggleGeneratedOnly: (Boolean) -> Unit,
     onChangeSortOrder: (HistorySortOrder) -> Unit,
-    onOpenRecord: (ScanRecordEntity) -> Unit,
-    onToggleFavorite: (ScanRecordEntity) -> Unit,
-    onDeleteScans: (List<Long>) -> Unit,
+    onOpenRecord: (ScanItem) -> Unit,
+    onToggleFavorite: (ScanItem) -> Unit,
+    onDeleteScans: (List<String>) -> Unit,
     onClearAll: () -> Unit,
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    var selectedIds by remember { mutableStateOf(setOf<String>()) }
     val selectionMode by remember { derivedStateOf { selectedIds.isNotEmpty() } }
     var showSortMenu by remember { mutableStateOf(false) }
     var showExportMenu by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 
-    val startOfToday = remember {
-        Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-    }
-    val todayCount by remember(allScans) {
-        derivedStateOf { allScans.count { it.timestamp >= startOfToday } }
+    val generatedCount by remember(allScans) {
+        derivedStateOf { allScans.count { it.source == ScanSource.GENERATED.name } }
     }
     val favoriteCount by remember(allScans) {
         derivedStateOf { allScans.count { it.isFavorite } }
@@ -149,7 +142,7 @@ fun HistoryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (selectionMode) "المحدد (${selectedIds.size})" else "سجل الباركود الكامل",
+                    text = if (selectionMode) "المحدد (${selectedIds.size})" else "السجل السحابي الكامل",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -251,7 +244,7 @@ fun HistoryScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StatGlassBox("الإجمالي", allScans.size.toString(), SkyCyan, Modifier.weight(1f))
-                StatGlassBox("اليوم", todayCount.toString(), ElectricTeal, Modifier.weight(1f))
+                StatGlassBox("المُنشأة", generatedCount.toString(), ElectricTeal, Modifier.weight(1f))
                 StatGlassBox("المفضلة", favoriteCount.toString(), AmberGlow, Modifier.weight(1f))
             }
 
@@ -261,7 +254,7 @@ fun HistoryScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = { Text("ابحث في السجل أو الملاحظات أو الصيغة...", color = TextMuted) },
+                placeholder = { Text("ابحث في السجل أو الرموز المُنشأة أو الملاحظات...", color = TextMuted) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = SkyCyan) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -294,11 +287,19 @@ fun HistoryScreen(
             ) {
                 LiquidGlassPill(
                     text = "الكل",
-                    selected = selectedFilter == null && !favoritesOnly,
+                    selected = selectedFilter == null && !favoritesOnly && !generatedOnly,
                     onClick = {
                         onToggleFavoritesOnly(false)
+                        onToggleGeneratedOnly(false)
                         onSelectFilter(null)
                     }
+                )
+                LiquidGlassPill(
+                    text = "المُنشأة",
+                    icon = Icons.Rounded.QrCode2,
+                    selected = generatedOnly,
+                    accentColor = ElectricTeal,
+                    onClick = { onToggleGeneratedOnly(!generatedOnly) }
                 )
                 LiquidGlassPill(
                     text = "المفضلة",
@@ -352,7 +353,7 @@ fun HistoryScreen(
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                text = if (allScans.isEmpty()) "السجل فارغ حالياً" else "لا توجد نتائج مطابقة",
+                                text = if (allScans.isEmpty()) "السجل السحابي فارغ حالياً" else "لا توجد نتائج مطابقة",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -360,9 +361,9 @@ fun HistoryScreen(
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 text = if (allScans.isEmpty()) {
-                                    "أي باركود أو رمز QR تقوم بمسحه أو إنشائه سيُحفظ هنا تلقائياً مع إمكانية البحث والملاحظات."
+                                    "أي باركود أو رمز QR تقوم بمسحه أو إنشائه يُحفظ تلقائياً في حسابك على Google ويبقى حتى بعد حذف التطبيق."
                                 } else {
-                                    "جرّب تغيير كلمة البحث أو إزالة الفلاتر لعرض جميع المسوحات."
+                                    "جرّب تغيير كلمة البحث أو إزالة الفلاتر لعرض جميع المسوحات والرموز."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextMuted,
@@ -379,7 +380,7 @@ fun HistoryScreen(
                 ) {
                     items(
                         items = filteredScans,
-                        key = { it.id }
+                        key = { it.id.ifBlank { "${it.rawValue}_${it.timestamp}" } }
                     ) { record ->
                         val isSelected = selectedIds.contains(record.id)
                         HistoryRecordCard(
@@ -394,7 +395,9 @@ fun HistoryScreen(
                                 }
                             },
                             onLongClick = {
-                                selectedIds = if (isSelected) selectedIds - record.id else selectedIds + record.id
+                                if (record.id.isNotBlank()) {
+                                    selectedIds = if (isSelected) selectedIds - record.id else selectedIds + record.id
+                                }
                             },
                             onToggleFavorite = { onToggleFavorite(record) }
                         )
@@ -411,7 +414,7 @@ fun HistoryScreen(
             titleContentColor = Color.White,
             textContentColor = TextSecondary,
             title = { Text("مسح السجل بالكامل", fontWeight = FontWeight.Bold) },
-            text = { Text("هل أنت متأكد من حذف جميع العناصر المحفوظة في السجل؟ لا يمكن التراجع عن هذا الإجراء.") },
+            text = { Text("هل أنت متأكد من حذف جميع العناصر المحفوظة من حسابك السحابي؟ لا يمكن التراجع عن هذا الإجراء.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -465,7 +468,7 @@ private fun StatGlassBox(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HistoryRecordCard(
-    record: ScanRecordEntity,
+    record: ScanItem,
     selectionMode: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,

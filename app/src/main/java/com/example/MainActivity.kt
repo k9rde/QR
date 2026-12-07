@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -26,20 +27,28 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.GoogleAuthManager
+import com.example.data.model.AppSettings
 import com.example.data.model.UpdateUiState
 import com.example.ui.BarqScanViewModel
 import com.example.ui.components.LiquidGlassBottomBar
@@ -47,21 +56,97 @@ import com.example.ui.components.LiquidGlassCanvas
 import com.example.ui.components.LiveUpdateModal
 import com.example.ui.components.NavTabItem
 import com.example.ui.components.ScanResultModal
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.GeneratorScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.ScannerScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.BarqScanTheme
 import com.example.ui.theme.SkyCyan
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val viewModel: BarqScanViewModel = viewModel()
-            BarqScanRoot(viewModel = viewModel)
+            val context = LocalContext.current
+            val app = context.applicationContext as Application
+            val scope = rememberCoroutineScope()
+
+            var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+            var authLoading by remember { mutableStateOf(false) }
+            var authError by remember { mutableStateOf<String?>(null) }
+
+            DisposableEffect(Unit) {
+                val listener = FirebaseAuth.AuthStateListener { auth ->
+                    currentUser = auth.currentUser
+                    if (auth.currentUser != null) {
+                        authLoading = false
+                        authError = null
+                    }
+                }
+                Firebase.auth.addAuthStateListener(listener)
+                onDispose { Firebase.auth.removeAuthStateListener(listener) }
+            }
+
+            LaunchedEffect(Unit) {
+                if (Firebase.auth.currentUser == null) {
+                    authLoading = true
+                    GoogleAuthManager.attemptAutoSignIn(context)
+                    authLoading = false
+                }
+            }
+
+            val user = currentUser
+            if (user == null) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    BarqScanTheme(settings = AppSettings()) {
+                        LiquidGlassCanvas {
+                            AuthScreen(
+                                isLoading = authLoading,
+                                errorMessage = authError,
+                                onSignInClick = {
+                                    scope.launch {
+                                        authLoading = true
+                                        authError = null
+                                        val res = GoogleAuthManager.signInWithGoogle(context)
+                                        authLoading = false
+                                        res.onFailure { err ->
+                                            authError = err.message
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                key(user.uid) {
+                    val viewModel: BarqScanViewModel = viewModel(
+                        key = user.uid,
+                        factory = viewModelFactory {
+                            initializer {
+                                BarqScanViewModel(app, user)
+                            }
+                        }
+                    )
+                    BarqScanRoot(
+                        viewModel = viewModel,
+                        user = user,
+                        onSignOut = {
+                            scope.launch {
+                                GoogleAuthManager.signOut(context)
+                            }
+                        }
+                    )
+                }
+            }
         }
     }
 }
@@ -72,13 +157,18 @@ private const val ROUTE_GENERATOR = "generator"
 private const val ROUTE_SETTINGS = "settings"
 
 @Composable
-fun BarqScanRoot(viewModel: BarqScanViewModel) {
+fun BarqScanRoot(
+    viewModel: BarqScanViewModel,
+    user: FirebaseUser,
+    onSignOut: () -> Unit
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val allScans by viewModel.allScans.collectAsStateWithLifecycle()
     val filteredScans by viewModel.filteredScans.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
     val favoritesOnly by viewModel.favoritesOnly.collectAsStateWithLifecycle()
+    val generatedOnly by viewModel.generatedOnly.collectAsStateWithLifecycle()
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
     val activeRecord by viewModel.activeRecord.collectAsStateWithLifecycle()
     val batchSessionCount by viewModel.batchSessionCount.collectAsStateWithLifecycle()
@@ -164,10 +254,12 @@ fun BarqScanRoot(viewModel: BarqScanViewModel) {
                                 searchQuery = searchQuery,
                                 selectedFilter = selectedFilter,
                                 favoritesOnly = favoritesOnly,
+                                generatedOnly = generatedOnly,
                                 sortOrder = sortOrder,
                                 onSearchChange = viewModel::setSearchQuery,
                                 onSelectFilter = viewModel::setSelectedFilter,
                                 onToggleFavoritesOnly = viewModel::setFavoritesOnly,
+                                onToggleGeneratedOnly = viewModel::setGeneratedOnly,
                                 onChangeSortOrder = viewModel::setSortOrder,
                                 onOpenRecord = viewModel::openRecordDetails,
                                 onToggleFavorite = viewModel::toggleFavorite,
@@ -185,6 +277,9 @@ fun BarqScanRoot(viewModel: BarqScanViewModel) {
                             ROUTE_SETTINGS -> SettingsScreen(
                                 settings = settings,
                                 totalScansCount = allScans.size,
+                                userName = user.displayName ?: "",
+                                userEmail = user.email ?: "",
+                                onSignOut = onSignOut,
                                 onGlassOpacityChange = viewModel::updateGlassOpacity,
                                 onBooleanSettingChange = viewModel::updateSettingBoolean,
                                 onCheckUpdates = viewModel::checkForUpdates,

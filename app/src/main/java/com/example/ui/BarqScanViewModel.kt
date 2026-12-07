@@ -12,13 +12,14 @@ import com.example.data.model.BarcodeContentType
 import com.example.data.model.BarcodePayloadParser
 import com.example.data.model.ParsedBarcodeResult
 import com.example.data.model.ReleaseManifest
-import com.example.data.model.ScanRecordEntity
+import com.example.data.model.ScanItem
 import com.example.data.model.ScanSource
 import com.example.data.model.UpdateUiState
-import com.example.data.repository.ScanRepository
+import com.example.data.remote.FirestoreScanRepository
 import com.example.data.repository.UpdateRepository
 import com.example.util.BarcodeActionHelper
 import com.example.util.ScanFeedbackHelper
+import com.google.firebase.auth.FirebaseUser
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -42,10 +43,13 @@ enum class HistorySortOrder(val label: String) {
     FAVORITES_FIRST("المفضلة أولاً")
 }
 
-class BarqScanViewModel(application: Application) : AndroidViewModel(application) {
+class BarqScanViewModel(
+    application: Application,
+    private val user: FirebaseUser
+) : AndroidViewModel(application) {
 
-    private val database = AppDatabase.getInstance(application)
-    private val scanRepository = ScanRepository(database.scanDao())
+    private val cloudRepository = FirestoreScanRepository(application, user.uid)
+    private val legacyDatabase = AppDatabase.getInstance(application)
     private val settingsStore = SettingsDataStore(application)
     private val updateRepository = UpdateRepository(application)
     private val feedbackHelper = ScanFeedbackHelper(application)
@@ -53,7 +57,7 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
     val settings: StateFlow<AppSettings> = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
-    val allScans: StateFlow<List<ScanRecordEntity>> = scanRepository.allScans
+    val allScans: StateFlow<List<ScanItem>> = cloudRepository.allScans
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // History filter & search state
@@ -66,16 +70,28 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
     private val _favoritesOnly = MutableStateFlow(false)
     val favoritesOnly: StateFlow<Boolean> = _favoritesOnly.asStateFlow()
 
+    private val _generatedOnly = MutableStateFlow(false)
+    val generatedOnly: StateFlow<Boolean> = _generatedOnly.asStateFlow()
+
     private val _sortOrder = MutableStateFlow(HistorySortOrder.NEWEST)
     val sortOrder: StateFlow<HistorySortOrder> = _sortOrder.asStateFlow()
 
-    val filteredScans: StateFlow<List<ScanRecordEntity>> = combine(
+    val filteredScans: StateFlow<List<ScanItem>> = combine(
         allScans,
         _searchQuery,
         _selectedFilter,
         _favoritesOnly,
+        _generatedOnly,
         _sortOrder
-    ) { list, query, filter, favOnly, sort ->
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val list = values[0] as List<ScanItem>
+        val query = values[1] as String
+        val filter = values[2] as BarcodeContentType?
+        val favOnly = values[3] as Boolean
+        val genOnly = values[4] as Boolean
+        val sort = values[5] as HistorySortOrder
+
         val q = query.trim().lowercase()
         val filtered = list.filter { item ->
             val matchesQuery = q.isEmpty() ||
@@ -85,20 +101,21 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
                 item.formatLabel.lowercase().contains(q)
             val matchesFilter = filter == null || item.contentType == filter.name
             val matchesFav = !favOnly || item.isFavorite
-            matchesQuery && matchesFilter && matchesFav
+            val matchesGenerated = !genOnly || item.source == ScanSource.GENERATED.name
+            matchesQuery && matchesFilter && matchesFav && matchesGenerated
         }
         when (sort) {
             HistorySortOrder.NEWEST -> filtered.sortedByDescending { it.timestamp }
             HistorySortOrder.OLDEST -> filtered.sortedBy { it.timestamp }
             HistorySortOrder.FAVORITES_FIRST -> filtered.sortedWith(
-                compareByDescending<ScanRecordEntity> { it.isFavorite }.thenByDescending { it.timestamp }
+                compareByDescending<ScanItem> { it.isFavorite }.thenByDescending { it.timestamp }
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Active detail modal
-    private val _activeRecord = MutableStateFlow<ScanRecordEntity?>(null)
-    val activeRecord: StateFlow<ScanRecordEntity?> = _activeRecord.asStateFlow()
+    private val _activeRecord = MutableStateFlow<ScanItem?>(null)
+    val activeRecord: StateFlow<ScanItem?> = _activeRecord.asStateFlow()
 
     // Batch mode counter for scanner
     private val _batchSessionCount = MutableStateFlow(0)
@@ -120,11 +137,30 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
 
     init {
         viewModelScope.launch {
+            cloudRepository.ensureUserProfile(user)
+            migrateLegacyLocalRecords()
+        }
+        viewModelScope.launch {
             val initialSettings = settingsStore.settingsFlow.first()
             if (initialSettings.autoCheckUpdates) {
                 updateRepository.fetchLatestManifest().onSuccess { manifest ->
                     if (manifest.versionCode > BuildConfig.VERSION_CODE) {
                         _updateState.value = UpdateUiState.Available(BuildConfig.VERSION_NAME, manifest)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun migrateLegacyLocalRecords() {
+        runCatching {
+            val dao = legacyDatabase.scanDao()
+            val localRows = dao.getAllScansSnapshot()
+            if (localRows.isNotEmpty()) {
+                cloudRepository.migrateLegacyLocalScans(localRows).onSuccess { count ->
+                    dao.clearAll()
+                    if (count > 0) {
+                        emitMessage("تمت مزامنة $count عنصر محفوظ لحسابك السحابي")
                     }
                 }
             }
@@ -187,12 +223,30 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
         handleParsedResult(parsed, ScanSource.MANUAL, isBatchMode = false)
     }
 
-    fun saveGeneratedCode(rawContent: String, formatCode: Int, formatLabel: String) {
+    fun saveGeneratedCode(
+        rawContent: String,
+        formatCode: Int,
+        formatLabel: String,
+        silent: Boolean = false
+    ) {
         if (!settings.value.saveGeneratedToHistory) return
+        if (rawContent.isBlank()) return
         val parsed = BarcodePayloadParser.parseRaw(rawContent, formatCode, formatLabel)
         viewModelScope.launch {
-            scanRepository.recordScan(parsed, ScanSource.GENERATED, preventDuplicates = true)
-            emitMessage("تم حفظ الباركود المُنشأ في السجل")
+            cloudRepository.recordScan(
+                parsed = parsed,
+                source = ScanSource.GENERATED,
+                preventDuplicates = true,
+                currentList = allScans.value
+            ).onSuccess {
+                if (!silent) {
+                    emitMessage("تم حفظ الباركود المُنشأ في حسابك السحابي")
+                }
+            }.onFailure {
+                if (!silent) {
+                    emitMessage("تعذر مزامنة الباركود المُنشأ حالياً")
+                }
+            }
         }
     }
 
@@ -214,20 +268,34 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch {
             val savedRecord = if (currentSettings.autoSaveHistory) {
-                scanRepository.recordScan(
+                cloudRepository.recordScan(
                     parsed = parsed,
                     source = source,
-                    preventDuplicates = currentSettings.preventDuplicates
-                )
+                    preventDuplicates = currentSettings.preventDuplicates,
+                    currentList = allScans.value
+                ).getOrElse {
+                    emitMessage("تمت القراءة محلياً، تعذر الحفظ السحابي")
+                    ScanItem(
+                        id = "",
+                        rawValue = parsed.rawValue,
+                        displayValue = parsed.displayValue,
+                        formatCode = parsed.formatCode,
+                        formatLabel = parsed.formatLabel,
+                        contentType = parsed.contentType.name,
+                        source = source.name,
+                        timestamp = System.currentTimeMillis()
+                    )
+                }
             } else {
-                ScanRecordEntity(
-                    id = 0L,
+                ScanItem(
+                    id = "",
                     rawValue = parsed.rawValue,
                     displayValue = parsed.displayValue,
                     formatCode = parsed.formatCode,
                     formatLabel = parsed.formatLabel,
                     contentType = parsed.contentType.name,
-                    source = source.name
+                    source = source.name,
+                    timestamp = System.currentTimeMillis()
                 )
             }
 
@@ -244,7 +312,7 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun openRecordDetails(record: ScanRecordEntity) {
+    fun openRecordDetails(record: ScanItem) {
         _activeRecord.value = record
     }
 
@@ -258,10 +326,11 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
         _lastBatchBanner.value = null
     }
 
-    fun toggleFavorite(record: ScanRecordEntity) {
+    fun toggleFavorite(record: ScanItem) {
         viewModelScope.launch {
-            if (record.id > 0L) {
-                scanRepository.toggleFavorite(record.id, record.isFavorite)
+            if (record.id.isNotBlank()) {
+                cloudRepository.toggleFavorite(record.id, record.isFavorite)
+                    .onFailure { emitMessage("تعذر تحديث المفضلة") }
             }
             if (_activeRecord.value?.id == record.id) {
                 _activeRecord.value = _activeRecord.value?.copy(isFavorite = !record.isFavorite)
@@ -269,35 +338,44 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun updateNote(id: Long, note: String) {
+    fun updateNote(id: String, note: String) {
         viewModelScope.launch {
-            if (id > 0L) {
-                scanRepository.updateNote(id, note)
-                if (_activeRecord.value?.id == id) {
-                    _activeRecord.value = _activeRecord.value?.copy(note = note.trim())
-                }
+            if (id.isNotBlank()) {
+                cloudRepository.updateNote(id, note)
+                    .onSuccess {
+                        if (_activeRecord.value?.id == id) {
+                            _activeRecord.value = _activeRecord.value?.copy(note = note.trim())
+                        }
+                    }
+                    .onFailure { emitMessage("تعذر حفظ الملاحظة") }
             }
         }
     }
 
-    fun deleteScan(id: Long) {
+    fun deleteScan(id: String) {
+        if (id.isBlank()) return
         viewModelScope.launch {
-            scanRepository.deleteById(id)
-            emitMessage("تم حذف العنصر من السجل")
+            cloudRepository.deleteById(id)
+                .onSuccess { emitMessage("تم حذف العنصر من السجل") }
+                .onFailure { emitMessage("تعذر حذف العنصر") }
         }
     }
 
-    fun deleteScans(ids: List<Long>) {
+    fun deleteScans(ids: List<String>) {
+        if (ids.isEmpty()) return
         viewModelScope.launch {
-            scanRepository.deleteByIds(ids)
-            emitMessage("تم حذف ${ids.size} عناصر من السجل")
+            cloudRepository.deleteByIds(ids)
+                .onSuccess { emitMessage("تم حذف ${ids.size} عناصر من السجل") }
+                .onFailure { emitMessage("تعذر حذف العناصر المحددة") }
         }
     }
 
     fun clearAllHistory() {
         viewModelScope.launch {
-            scanRepository.clearAll()
-            emitMessage("تم مسح السجل بالكامل")
+            val ids = allScans.value.mapNotNull { it.id.takeIf { id -> id.isNotBlank() } }
+            cloudRepository.clearAll(ids)
+                .onSuccess { emitMessage("تم مسح السجل السحابي بالكامل") }
+                .onFailure { emitMessage("تعذر مسح السجل بالكامل") }
         }
     }
 
@@ -313,6 +391,10 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
         _favoritesOnly.value = favOnly
     }
 
+    fun setGeneratedOnly(genOnly: Boolean) {
+        _generatedOnly.value = genOnly
+    }
+
     fun setSortOrder(order: HistorySortOrder) {
         _sortOrder.value = order
     }
@@ -324,7 +406,11 @@ class BarqScanViewModel(application: Application) : AndroidViewModel(application
                 emitMessage("السجل فارغ، لا توجد بيانات للتصدير")
                 return@launch
             }
-            val content = if (asJson) scanRepository.exportJson() else scanRepository.exportCsv()
+            val content = if (asJson) {
+                cloudRepository.exportJson(records)
+            } else {
+                cloudRepository.exportCsv(records)
+            }
             val filename = if (asJson) "barqscan_history.json" else "barqscan_history.csv"
             val mime = if (asJson) "application/json" else "text/csv"
             BarcodeActionHelper.shareTextFile(getApplication(), filename, mime, content)
