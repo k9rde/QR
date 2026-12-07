@@ -32,6 +32,17 @@ jobs:
 
       - name: Build Debug/Release APK
         run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
             echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > my-upload-key.jks
             export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
@@ -43,6 +54,11 @@ jobs:
             gradle assembleDebug --no-daemon
             cp app/build/outputs/apk/debug/app-debug.apk QR.apk
           fi
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Prepare GitHub Pages Bundle
         run: |
