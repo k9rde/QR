@@ -507,7 +507,7 @@ fun ScannerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 92.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 104.dp)
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
             ) {

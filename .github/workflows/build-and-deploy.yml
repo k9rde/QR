@@ -113,13 +113,11 @@ jobs:
           print(f"Resolved release version: v{final_name} (versionCode={final_code}) [live was v{live_name} code={live_code}]")
           PY
 
-      - name: Build Debug/Release APK & AAB
+      - name: Build APK
+        id: build_artifacts
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
@@ -141,20 +139,13 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
-            export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
-            gradle bundleRelease assembleRelease --no-daemon --no-build-cache
-            cp app/build/outputs/apk/release/app-release.apk QR.apk
-            cp app/build/outputs/bundle/release/app-release.aab BarqScan-release.aab
-          else
-            gradle assembleDebug --no-daemon --no-build-cache
-            cp app/build/outputs/apk/debug/app-debug.apk QR.apk
-            cp app/build/outputs/apk/debug/app-debug.apk BarqScan-release.aab
-          fi
+
+          gradle assembleDebug --no-daemon --no-build-cache
+          cp app/build/outputs/apk/debug/app-debug.apk QR.apk
+          test -s QR.apk
           keytool -printcert -jarfile QR.apk | grep -E "SHA1|SHA256" || true
 
-      - name: Extract Release Metadata & Update version.json
+      - name: Extract Release Metadata & Update version.json and index.html
         id: release_pkg
         run: |
           VERSION_NAME="${APP_VERSION_NAME}"
@@ -165,6 +156,7 @@ jobs:
           echo "size_mb=$SIZE_MB" >> "$GITHUB_OUTPUT"
           python3 - <<PY
           import json
+          import re
           with open("docs/version.json", "r", encoding="utf-8") as f:
               data = json.load(f)
           data["version"] = "$VERSION_NAME"
@@ -176,6 +168,16 @@ jobs:
           with open("docs/version.json", "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
               f.write("\n")
+
+          with open("docs/index.html", "r", encoding="utf-8") as f:
+              html = f.read()
+          html = re.sub(
+              r'(<div class="footer-meta" id="version-meta">\s*)الإصدار [^•<]+•',
+              rf'\1الإصدار $VERSION_NAME • $SIZE_MB MB •',
+              html
+          )
+          with open("docs/index.html", "w", encoding="utf-8") as f:
+              f.write(html)
           PY
 
       - name: Setup Pages
@@ -206,13 +208,10 @@ jobs:
           body: |
             ## قارئ الباركود — BarqScan ${{ steps.release_meta.outputs.tag }}
 
-            - **حجم حزمة APK:** ${{ steps.release_pkg.outputs.size_mb }} MB
+            - **حجم الحزمة:** ${{ steps.release_pkg.outputs.size_mb }} MB
             - **صفحة التحميل الرسمية:** https://k9rde.github.io/QR/?v=${{ steps.release_meta.outputs.version }}
             - **رابط التحميل المباشر (APK):** https://k9rde.github.io/QR/QR.apk
-            - **حزمة النشر على Google Play (.aab):** متوفرة أدناه في الـ Assets
-          files: |
-            QR.apk
-            BarqScan-release.aab
+          files: QR.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

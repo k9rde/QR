@@ -278,6 +278,24 @@ fun LiquidGlassPrimaryButton(
                 scaleX = scale
                 scaleY = scale
             }
+            .drawBehind {
+                if (enabled) {
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                SkyCyan.copy(alpha = 0.28f),
+                                ElectricTeal.copy(alpha = 0.28f)
+                            )
+                        ),
+                        topLeft = Offset(-3.dp.toPx(), 2.dp.toPx()),
+                        size = androidx.compose.ui.geometry.Size(
+                            size.width + 6.dp.toPx(),
+                            size.height + 6.dp.toPx()
+                        ),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx(), 20.dp.toPx())
+                    )
+                }
+            }
             .height(52.dp)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(16.dp))

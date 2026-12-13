@@ -58,9 +58,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -350,22 +352,38 @@ fun GeneratorScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("لون الرمز:", style = MaterialTheme.typography.labelMedium, color = TextMuted)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             colorPresets.forEach { c ->
                                 val argb = c.toArgb()
                                 val selected = selectedFgColor == argb
                                 Box(
                                     modifier = Modifier
-                                        .size(30.dp)
+                                        .minimumInteractiveComponentSize()
                                         .clip(CircleShape)
-                                        .background(c)
-                                        .border(
-                                            width = if (selected) 2.5.dp else 1.dp,
-                                            color = if (selected) SkyCyan else Color.White.copy(alpha = 0.4f),
-                                            shape = CircleShape
-                                        )
                                         .clickable { selectedFgColor = argb }
-                                )
+                                        .padding(6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .drawBehind {
+                                                if (selected) {
+                                                    drawCircle(
+                                                        color = SkyCyan.copy(alpha = 0.45f),
+                                                        radius = size.maxDimension * 0.72f
+                                                    )
+                                                }
+                                            }
+                                            .clip(CircleShape)
+                                            .background(c)
+                                            .border(
+                                                width = if (selected) 2.5.dp else 1.dp,
+                                                color = if (selected) SkyCyan else Color.White.copy(alpha = 0.4f),
+                                                shape = CircleShape
+                                            )
+                                    )
+                                }
                             }
                         }
                     }
